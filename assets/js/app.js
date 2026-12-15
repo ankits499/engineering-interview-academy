@@ -1035,15 +1035,7 @@
       html += '<div class="sync-msg show ' + (isErr ? 'err' : 'ok') + '">' + escapeHtml(feedback) + '</div>';
     }
 
-    if (!cfg.configured) {
-      html +=
-        '<div style="font-size:13.5px;color:var(--text-secondary);line-height:1.55;">' +
-          '<strong>Setup Required:</strong> Add your Supabase Project URL and Anon/Publishable Key in <code>assets/js/sync-config.js</code> (and run <code>supabase/schema.sql</code> in Supabase SQL Editor), or test it directly below:' +
-        '</div>' +
-        '<div class="sync-field"><label for="supaUrlInput">Supabase Project URL</label><input id="supaUrlInput" type="url" placeholder="https://xxxx.supabase.co" value="' + escapeHtml(cfg.url) + '" /></div>' +
-        '<div class="sync-field"><label for="supaKeyInput">Supabase Anon / Publishable Key</label><input id="supaKeyInput" type="text" placeholder="eyJ... or sb_publishable_..." value="' + escapeHtml(cfg.anonKey) + '" /></div>' +
-        '<button type="button" class="btn-primary" id="saveSupaCfgBtn">Save Supabase Config</button>';
-    } else if (session && session.user) {
+    if (session && session.user) {
       html +=
         '<div style="background:var(--bg-app);border:1px solid var(--border-color);border-radius:var(--radius-sm);padding:12px 14px;font-size:13.5px;">' +
           '<div><strong>Signed in as:</strong> ' + escapeHtml(session.user.email || session.user.id) + '</div>' +
@@ -1055,7 +1047,7 @@
         '</div>';
     } else {
       html +=
-        '<p style="margin:0;font-size:13.5px;color:var(--text-secondary);">Sign in with your account on each device to sync completed chapters, bookmarks, checklist items, and theme automatically.</p>' +
+        '<p style="margin:0;font-size:13.5px;color:var(--text-secondary);">Sign in once per device to automatically sync completed chapters, bookmarks, checklist items, and theme across all your devices.</p>' +
         '<div class="sync-field"><label for="syncEmail">Email</label><input id="syncEmail" type="email" autocomplete="email" placeholder="you@example.com" /></div>' +
         '<div class="sync-field"><label for="syncPassword">Password (optional if using Magic Link)</label><input id="syncPassword" type="password" autocomplete="current-password" placeholder="••••••••" /></div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
@@ -1072,20 +1064,6 @@
       '</div>';
 
     body.innerHTML = html;
-
-    const saveCfgBtn = document.getElementById('saveSupaCfgBtn');
-    if (saveCfgBtn) {
-      saveCfgBtn.addEventListener('click', () => {
-        const u = document.getElementById('supaUrlInput').value;
-        const k = document.getElementById('supaKeyInput').value;
-        if (!u || !k) {
-          renderSyncModalBody('Please enter both Project URL and Anon Key.', true);
-          return;
-        }
-        sync.saveConfigOverride(u, k);
-        renderSyncModalBody('Supabase config saved locally. Now sign in below!', false);
-      });
-    }
 
     const syncNowBtn = document.getElementById('syncNowBtn');
     if (syncNowBtn) {

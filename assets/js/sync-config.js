@@ -7,6 +7,6 @@
  * NEVER put your `service_role` secret key in this file!
  */
 window.EIA_SUPABASE_CONFIG = {
-  url: '',
-  anonKey: ''
+  url: 'https://mveecfqanpurlacwvobw.supabase.co',
+  anonKey: 'sb_publishable_277iJjNTJ6cYGdZe5JimSQ_aKYDHorL'
 };
