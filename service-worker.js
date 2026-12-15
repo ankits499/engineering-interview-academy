@@ -1,6 +1,6 @@
 /* Engineering Interview Academy — Service Worker */
 
-const CACHE_VERSION = 'v1.2.1';
+const CACHE_VERSION = 'v1.3.0';
 const STATIC_CACHE = 'eia-static-' + CACHE_VERSION;
 const RUNTIME_CACHE = 'eia-runtime-' + CACHE_VERSION;
 

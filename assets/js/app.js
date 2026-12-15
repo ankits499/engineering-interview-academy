@@ -92,7 +92,7 @@
     });
     saveState(true);
     refreshAllViews();
-    if (window.EIA_SYNC && window.EIA_SYNC.getSession()) {
+    if (window.EIA_SYNC) {
       window.EIA_SYNC.pushNow(state);
     }
     return true;
@@ -426,8 +426,9 @@
     const progressEl = document.getElementById('overallProgress');
     if (progressEl && kafka) {
       const sync = window.EIA_SYNC;
-      const session = sync ? sync.getSession() : null;
-      const syncLabel = session && session.user ? ('Synced (' + session.user.email + ')') : 'Local only';
+      const syncLabel = !sync || !sync.getConfig().configured
+        ? 'Local only'
+        : (!navigator.onLine ? 'Offline (queued)' : (sync.isPending() ? 'Syncing...' : 'Auto-Sync Active'));
       progressEl.innerHTML =
         '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;">' +
           '<strong style="font-size:15px;">Apache Kafka Mastery</strong>' +
@@ -442,7 +443,7 @@
         '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-top:10px;border-top:1px solid var(--border-color);font-size:12.5px;">' +
           '<span style="color:var(--text-muted);">Cloud Sync: <strong style="color:var(--text-primary);">' + escapeHtml(syncLabel) + '</strong></span>' +
           '<div style="display:flex;gap:8px;">' +
-            '<button type="button" class="btn-secondary" id="homeOpenSyncBtn" style="padding:5px 10px;font-size:12px;">Manage Sync</button>' +
+            '<button type="button" class="btn-secondary" id="homeOpenSyncBtn" style="padding:5px 10px;font-size:12px;">Sync Now</button>' +
             '<button type="button" class="btn-danger" id="homeResetProgressBtn" style="padding:5px 10px;font-size:12px;">Reset Progress</button>' +
           '</div>' +
         '</div>';
@@ -998,20 +999,21 @@
     const sync = window.EIA_SYNC;
     const dot = document.getElementById('syncHeaderDot');
     const lbl = document.getElementById('syncHeaderLabel');
+    const btn = document.getElementById('syncBtn');
     if (!dot || !lbl || !sync) return;
 
-    const session = sync.getSession();
     const cfg = sync.getConfig();
     dot.classList.remove('ok', 'pending', 'err');
+    if (btn && errMsg) btn.title = errMsg;
 
-    if (!cfg.configured || !session) {
+    if (!cfg.configured) {
       lbl.textContent = 'Sync';
       return;
     }
     if (status === 'error') {
       dot.classList.add('err');
       lbl.textContent = 'Sync Err';
-    } else if (!navigator.onLine || status === 'offline' || sync.isPending()) {
+    } else if (!navigator.onLine || status === 'offline' || status === 'syncing' || sync.isPending()) {
       dot.classList.add('pending');
       lbl.textContent = navigator.onLine ? 'Syncing' : 'Offline';
     } else {
@@ -1026,7 +1028,6 @@
     if (!body || !sync) return;
 
     const cfg = sync.getConfig();
-    const session = sync.getSession();
     const lastSync = sync.getLastSync();
     const lastSyncText = lastSync ? new Date(lastSync).toLocaleString() : 'Never';
 
@@ -1035,31 +1036,19 @@
       html += '<div class="sync-msg show ' + (isErr ? 'err' : 'ok') + '">' + escapeHtml(feedback) + '</div>';
     }
 
-    if (session && session.user) {
-      html +=
-        '<div style="background:var(--bg-app);border:1px solid var(--border-color);border-radius:var(--radius-sm);padding:12px 14px;font-size:13.5px;">' +
-          '<div><strong>Signed in as:</strong> ' + escapeHtml(session.user.email || session.user.id) + '</div>' +
-          '<div style="color:var(--text-muted);font-size:12.5px;margin-top:4px;">Status: ' + (navigator.onLine ? (sync.isPending() ? 'Pending sync' : 'Up to date') : 'Offline (changes queued)') + ' &bull; Last sync: ' + escapeHtml(lastSyncText) + '</div>' +
-        '</div>' +
-        '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-          '<button type="button" class="btn-primary" id="syncNowBtn">Sync Now</button>' +
-          '<button type="button" class="btn-secondary" id="signOutBtn">Sign Out</button>' +
-        '</div>';
-    } else {
-      html +=
-        '<p style="margin:0;font-size:13.5px;color:var(--text-secondary);">Sign in once per device to automatically sync completed chapters, bookmarks, checklist items, and theme across all your devices.</p>' +
-        '<div class="sync-field"><label for="syncEmail">Email</label><input id="syncEmail" type="email" autocomplete="email" placeholder="you@example.com" /></div>' +
-        '<div class="sync-field"><label for="syncPassword">Password (optional if using Magic Link)</label><input id="syncPassword" type="password" autocomplete="current-password" placeholder="••••••••" /></div>' +
-        '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-          '<button type="button" class="btn-primary" id="signInBtn">Sign In</button>' +
-          '<button type="button" class="btn-secondary" id="signUpBtn">Create Account</button>' +
-          '<button type="button" class="btn-secondary" id="magicLinkBtn">Email Magic Link</button>' +
-        '</div>';
-    }
-
     html +=
+      '<div style="background:var(--bg-app);border:1px solid var(--border-color);border-radius:var(--radius-sm);padding:12px 14px;font-size:13.5px;">' +
+        '<div><strong>Zero-Login Auto-Sync:</strong> Active (<code>' + escapeHtml(cfg.profileId) + '</code>)</div>' +
+        '<div style="color:var(--text-muted);font-size:12.5px;margin-top:4px;">Status: ' +
+          (navigator.onLine ? (sync.isPending() ? 'Pending sync' : 'Up to date') : 'Offline (changes queued)') +
+          ' &bull; Last sync: ' + escapeHtml(lastSyncText) +
+        '</div>' +
+      '</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+        '<button type="button" class="btn-primary" id="syncNowBtn">Sync Now</button>' +
+      '</div>' +
       '<div style="border-top:1px solid var(--border-color);padding-top:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">' +
-        '<span style="font-size:12.5px;color:var(--text-muted);">Clear all study progress on this device' + (session ? ' and cloud' : '') + ':</span>' +
+        '<span style="font-size:12.5px;color:var(--text-muted);">Clear all study progress on this device and Supabase:</span>' +
         '<button type="button" class="btn-danger" id="modalResetBtn">Reset Progress</button>' +
       '</div>';
 
@@ -1070,79 +1059,19 @@
       syncNowBtn.addEventListener('click', async () => {
         syncNowBtn.disabled = true;
         syncNowBtn.textContent = 'Syncing...';
-        await sync.pullAndMerge(() => state, (merged) => {
-          state = Object.assign(defaultState(), merged);
+        let syncErr = null;
+        const origWarn = sync.onUpdate;
+        const merged = await sync.pullAndMerge(() => state, (m) => {
+          state = Object.assign(defaultState(), m);
           saveState(true);
           refreshAllViews();
         });
-        renderSyncModalBody('Sync complete!', false);
-      });
-    }
-
-    const signOutBtn = document.getElementById('signOutBtn');
-    if (signOutBtn) {
-      signOutBtn.addEventListener('click', async () => {
-        await sync.signOut();
-        updateSyncHeaderBadge();
-        renderSyncModalBody('Signed out. Local progress remains on this device.', false);
-      });
-    }
-
-    const signInBtn = document.getElementById('signInBtn');
-    if (signInBtn) {
-      signInBtn.addEventListener('click', async () => {
-        const email = document.getElementById('syncEmail').value;
-        const pw = document.getElementById('syncPassword').value;
-        if (!email || !pw) return renderSyncModalBody('Enter both email and password to sign in.', true);
-        try {
-          signInBtn.disabled = true;
-          await sync.signInWithPassword(email, pw);
-          await sync.pullAndMerge(() => state, (merged) => {
-            state = Object.assign(defaultState(), merged);
-            saveState(true);
-            refreshAllViews();
-          });
-          updateSyncHeaderBadge('synced');
-          renderSyncModalBody('Signed in and synced!', false);
-        } catch (err) {
-          renderSyncModalBody(err.message || 'Sign in failed.', true);
-        }
-      });
-    }
-
-    const signUpBtn = document.getElementById('signUpBtn');
-    if (signUpBtn) {
-      signUpBtn.addEventListener('click', async () => {
-        const email = document.getElementById('syncEmail').value;
-        const pw = document.getElementById('syncPassword').value;
-        if (!email || !pw) return renderSyncModalBody('Enter email and a password (6+ chars) to create an account.', true);
-        try {
-          signUpBtn.disabled = true;
-          const res = await sync.signUp(email, pw);
-          if (res && res.access_token) {
-            await sync.pushNow(state);
-            updateSyncHeaderBadge('synced');
-            renderSyncModalBody('Account created and progress synced!', false);
-          } else {
-            renderSyncModalBody('Check your email to confirm your account, then sign in.', false);
-          }
-        } catch (err) {
-          renderSyncModalBody(err.message || 'Sign up failed.', true);
-        }
-      });
-    }
-
-    const magicBtn = document.getElementById('magicLinkBtn');
-    if (magicBtn) {
-      magicBtn.addEventListener('click', async () => {
-        const email = document.getElementById('syncEmail').value;
-        if (!email) return renderSyncModalBody('Enter your email address for a Magic Link.', true);
-        try {
-          magicBtn.disabled = true;
-          await sync.sendMagicLink(email);
-          renderSyncModalBody('Magic link sent! Open it in this browser on your device to sign in.', false);
-        } catch (err) {
-          renderSyncModalBody(err.message || 'Could not send magic link.', true);
+        if (merged !== null) {
+          renderSyncModalBody('Synced with Supabase!', false);
+        } else if (!navigator.onLine) {
+          renderSyncModalBody('You are offline. Changes will sync automatically when online.', true);
+        } else {
+          renderSyncModalBody('Sync failed. Make sure supabase/schema.sql has been run in Supabase SQL Editor.', true);
         }
       });
     }
@@ -1151,7 +1080,7 @@
     if (modalResetBtn) {
       modalResetBtn.addEventListener('click', () => {
         if (resetAllProgress()) {
-          renderSyncModalBody('All progress has been reset.', false);
+          renderSyncModalBody('All progress has been reset locally and synced.', false);
         }
       });
     }
@@ -1183,24 +1112,19 @@
       }
     });
 
-    const fromMagicLink = await sync.handleAuthHashCallback();
     updateSyncHeaderBadge();
 
-    if (sync.getSession() && sync.getConfig().configured && navigator.onLine) {
+    if (sync.getConfig().configured && navigator.onLine) {
       await sync.pullAndMerge(() => state, (merged) => {
         state = Object.assign(defaultState(), merged);
         saveState(true);
         refreshAllViews();
       });
-      if (fromMagicLink) {
-        openSyncModal();
-        renderSyncModalBody('Signed in via Magic Link and synced!', false);
-      }
     }
 
     window.addEventListener('online', () => {
       updateSyncHeaderBadge();
-      if (sync.getSession() && sync.getConfig().configured) {
+      if (sync.getConfig().configured) {
         sync.pullAndMerge(() => state, (merged) => {
           state = Object.assign(defaultState(), merged);
           saveState(true);

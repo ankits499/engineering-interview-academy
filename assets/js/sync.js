@@ -1,58 +1,18 @@
-/* Engineering Interview Academy — Offline-First Supabase Sync Client */
+/* Engineering Interview Academy — Zero-Login Offline-First Supabase Sync */
 (function (global) {
-  const SESSION_KEY = 'eia_supa_session_v1';
   const PENDING_KEY = 'eia_supa_pending_v1';
   const LAST_SYNC_KEY = 'eia_supa_last_sync_v1';
-  const OVERRIDE_KEY = 'eia_supa_cfg_override_v1';
 
   let pushTimer = null;
   let syncInFlight = false;
-  let listeners = [];
+  const listeners = [];
 
   function getConfig() {
     const base = global.EIA_SUPABASE_CONFIG || {};
-    let override = {};
-    try {
-      override = JSON.parse(localStorage.getItem(OVERRIDE_KEY) || '{}') || {};
-    } catch (e) {}
-    const url = (override.url || base.url || '').trim().replace(/\/+$/, '');
-    const anonKey = (override.anonKey || base.anonKey || '').trim();
-    return { url, anonKey, configured: Boolean(url && anonKey) };
-  }
-
-  function saveConfigOverride(url, anonKey) {
-    try {
-      if (!url && !anonKey) {
-        localStorage.removeItem(OVERRIDE_KEY);
-      } else {
-        localStorage.setItem(OVERRIDE_KEY, JSON.stringify({
-          url: String(url || '').trim().replace(/\/+$/, ''),
-          anonKey: String(anonKey || '').trim()
-        }));
-      }
-    } catch (e) {}
-    notify('config');
-  }
-
-  function getSession() {
-    try {
-      const raw = localStorage.getItem(SESSION_KEY);
-      return raw ? JSON.parse(raw) : null;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  function saveSession(session) {
-    try {
-      if (!session) {
-        localStorage.removeItem(SESSION_KEY);
-      } else {
-        const expiresAt = session.expires_at || (session.expires_in ? Math.floor(Date.now() / 1000) + Number(session.expires_in) : 0);
-        localStorage.setItem(SESSION_KEY, JSON.stringify(Object.assign({}, session, { expires_at: expiresAt })));
-      }
-    } catch (e) {}
-    notify('auth');
+    const url = String(base.url || '').trim().replace(/\/+$/, '');
+    const anonKey = String(base.anonKey || '').trim();
+    const profileId = String(base.profileId || 'ankit-default').trim();
+    return { url, anonKey, profileId, configured: Boolean(url && anonKey && profileId) };
   }
 
   function setPending(flag) {
@@ -78,25 +38,29 @@
     listeners.push(fn);
   }
 
-  function notify(reason, payload) {
+  function notify(status, detail) {
     listeners.forEach((fn) => {
-      try { fn(reason, payload); } catch (e) {}
+      try { fn(status, detail); } catch (e) {}
     });
   }
 
   async function apiFetch(path, options, cfg) {
     const c = cfg || getConfig();
-    if (!c.configured) throw new Error('Supabase is not configured yet.');
+    if (!c.configured) throw new Error('Supabase config missing.');
     const headers = Object.assign({
       'apikey': c.anonKey,
       'Content-Type': 'application/json'
     }, (options && options.headers) || {});
+    // Legacy JWT anon keys (eyJ...) also accept Authorization Bearer; sb_publishable_ keys use apikey only.
+    if (c.anonKey.startsWith('eyJ') && !headers['Authorization']) {
+      headers['Authorization'] = 'Bearer ' + c.anonKey;
+    }
     const res = await fetch(c.url + path, Object.assign({}, options, { headers }));
     const text = await res.text();
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
     if (!res.ok) {
-      const msg = (data && (data.error_description || data.msg || data.message || data.error)) || ('HTTP ' + res.status);
+      const msg = (data && (data.message || data.error_description || data.msg || data.error)) || ('HTTP ' + res.status);
       const err = new Error(msg);
       err.status = res.status;
       throw err;
@@ -104,118 +68,8 @@
     return data;
   }
 
-  async function ensureValidSession() {
-    const cfg = getConfig();
-    if (!cfg.configured) return null;
-    let session = getSession();
-    if (!session || !session.access_token) return null;
-
-    const nowSec = Math.floor(Date.now() / 1000);
-    if (session.expires_at && session.expires_at - nowSec < 60 && session.refresh_token) {
-      try {
-        const refreshed = await apiFetch('/auth/v1/token?grant_type=refresh_token', {
-          method: 'POST',
-          body: JSON.stringify({ refresh_token: session.refresh_token })
-        }, cfg);
-        saveSession(refreshed);
-        session = getSession();
-      } catch (e) {
-        if (e.status === 400 || e.status === 401) {
-          saveSession(null);
-          return null;
-        }
-        throw e;
-      }
-    }
-    return session;
-  }
-
-  async function handleAuthHashCallback() {
-    const hash = window.location.hash || '';
-    if (!hash.includes('access_token=')) return false;
-    const params = new URLSearchParams(hash.replace(/^#/, ''));
-    const accessToken = params.get('access_token');
-    const refreshToken = params.get('refresh_token');
-    const expiresIn = params.get('expires_in');
-    if (!accessToken) return false;
-
-    const cfg = getConfig();
-    if (!cfg.configured) return false;
-
-    try {
-      const user = await apiFetch('/auth/v1/user', {
-        method: 'GET',
-        headers: { 'Authorization': 'Bearer ' + accessToken }
-      }, cfg);
-      saveSession({
-        access_token: accessToken,
-        refresh_token: refreshToken,
-        expires_in: Number(expiresIn || 3600),
-        user
-      });
-      if (window.history && window.history.replaceState) {
-        window.history.replaceState(null, '', window.location.pathname + window.location.search);
-      }
-      return true;
-    } catch (e) {
-      return false;
-    }
-  }
-
-  async function signInWithPassword(email, password) {
-    const data = await apiFetch('/auth/v1/token?grant_type=password', {
-      method: 'POST',
-      body: JSON.stringify({ email: email.trim(), password })
-    });
-    saveSession(data);
-    return data;
-  }
-
-  async function signUp(email, password) {
-    const redirectTo = window.location.origin + window.location.pathname;
-    const data = await apiFetch('/auth/v1/signup', {
-      method: 'POST',
-      body: JSON.stringify({
-        email: email.trim(),
-        password,
-        options: { emailRedirectTo: redirectTo }
-      })
-    });
-    if (data && data.access_token) saveSession(data);
-    return data;
-  }
-
-  async function sendMagicLink(email) {
-    const redirectTo = window.location.origin + window.location.pathname;
-    await apiFetch('/auth/v1/otp', {
-      method: 'POST',
-      body: JSON.stringify({
-        email: email.trim(),
-        create_user: true,
-        options: { emailRedirectTo: redirectTo }
-      })
-    });
-    return true;
-  }
-
-  async function signOut() {
-    const session = getSession();
-    const cfg = getConfig();
-    if (session && session.access_token && cfg.configured) {
-      try {
-        await apiFetch('/auth/v1/logout', {
-          method: 'POST',
-          headers: { 'Authorization': 'Bearer ' + session.access_token }
-        }, cfg);
-      } catch (e) {}
-    }
-    saveSession(null);
-    setPending(false);
-  }
-
   function mergeArrayUnion(a, b) {
-    const set = new Set([].concat(a || [], b || []));
-    return Array.from(set);
+    return Array.from(new Set([].concat(a || [], b || [])));
   }
 
   function mergeStates(local, remote, hasLocalPending) {
@@ -227,7 +81,6 @@
     const localReset = Number(local.resetAt || 0);
     const remoteReset = Number(remote.resetAt || 0);
 
-    // Respect explicit progress resets if newer than the other side's edits
     if (remoteReset > localUpdated && remoteReset >= localReset) {
       return Object.assign({}, remote);
     }
@@ -235,18 +88,16 @@
       return Object.assign({}, local);
     }
 
-    // If local has no un-pushed offline changes and remote is newer, adopt remote
+    // When local has no un-pushed offline changes and remote is newer, adopt remote
     // verbatim so unmarks and bookmark deletions propagate cleanly across devices.
     if (!hasLocalPending && remoteUpdated > localUpdated) {
       return Object.assign({}, remote);
     }
 
-    // If local has newer changes and remote hasn't moved ahead, keep local
     if (localUpdated > remoteUpdated && hasLocalPending) {
       return Object.assign({}, local);
     }
 
-    // Concurrent edits on both sides: union completed/checklist/bookmarks so nothing is lost
     const completed = {};
     const topicKeys = new Set([].concat(Object.keys(local.completed || {}), Object.keys(remote.completed || {})));
     topicKeys.forEach((k) => {
@@ -304,22 +155,17 @@
   async function pullAndMerge(getLocalState, applyMergedState) {
     if (syncInFlight) return null;
     const cfg = getConfig();
-    if (!cfg.configured || !navigator.onLine) return null;
+    if (!cfg.configured) return null;
+    if (!navigator.onLine) {
+      notify('offline');
+      return null;
+    }
 
     syncInFlight = true;
     notify('syncing');
     try {
-      const session = await ensureValidSession();
-      if (!session || !session.user) {
-        syncInFlight = false;
-        notify('idle');
-        return null;
-      }
-
-      const userId = session.user.id;
-      const rows = await apiFetch('/rest/v1/study_progress?user_id=eq.' + encodeURIComponent(userId) + '&select=state,updated_at', {
-        method: 'GET',
-        headers: { 'Authorization': 'Bearer ' + session.access_token }
+      const rows = await apiFetch('/rest/v1/study_progress?id=eq.' + encodeURIComponent(cfg.profileId) + '&select=state,updated_at', {
+        method: 'GET'
       }, cfg);
 
       const local = getLocalState();
@@ -336,14 +182,11 @@
       }
 
       if (!remote || mergedJson !== remoteJson || isPending()) {
-        await apiFetch('/rest/v1/study_progress?on_conflict=user_id', {
+        await apiFetch('/rest/v1/study_progress?on_conflict=id', {
           method: 'POST',
-          headers: {
-            'Authorization': 'Bearer ' + session.access_token,
-            'Prefer': 'resolution=merge-duplicates,return=minimal'
-          },
+          headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
           body: JSON.stringify({
-            user_id: userId,
+            id: cfg.profileId,
             state: merged,
             updated_at: new Date().toISOString()
           })
@@ -366,9 +209,6 @@
   async function pushNow(stateObj) {
     const cfg = getConfig();
     if (!cfg.configured) return false;
-    const session = getSession();
-    if (!session || !session.access_token) return false;
-
     if (!navigator.onLine) {
       setPending(true);
       notify('offline');
@@ -376,17 +216,12 @@
     }
 
     try {
-      const valid = await ensureValidSession();
-      if (!valid || !valid.user) return false;
       notify('syncing');
-      await apiFetch('/rest/v1/study_progress?on_conflict=user_id', {
+      await apiFetch('/rest/v1/study_progress?on_conflict=id', {
         method: 'POST',
-        headers: {
-          'Authorization': 'Bearer ' + valid.access_token,
-          'Prefer': 'resolution=merge-duplicates,return=minimal'
-        },
+        headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
         body: JSON.stringify({
-          user_id: valid.user.id,
+          id: cfg.profileId,
           state: stateObj,
           updated_at: new Date().toISOString()
         })
@@ -404,27 +239,20 @@
 
   function schedulePush(getStateFn) {
     const cfg = getConfig();
-    const session = getSession();
-    if (!cfg.configured || !session) return;
+    if (!cfg.configured) return;
     setPending(true);
     if (pushTimer) clearTimeout(pushTimer);
     pushTimer = setTimeout(() => {
       pushNow(getStateFn());
-    }, 800);
+    }, 600);
   }
 
   global.EIA_SYNC = {
     getConfig,
-    saveConfigOverride,
-    getSession,
     isPending,
     getLastSync,
     onUpdate,
-    handleAuthHashCallback,
-    signInWithPassword,
-    signUp,
-    sendMagicLink,
-    signOut,
+    mergeStates,
     pullAndMerge,
     pushNow,
     schedulePush

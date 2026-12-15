@@ -154,14 +154,13 @@ When adding new study guides or chapters:
 
 ---
 
-## 10. Cross-Device Sync with Supabase (Optional)
+## 10. Cross-Device Auto-Sync with Supabase
 
-By default, progress is stored locally in `localStorage` (`eia_state_v1`). To sync completed chapters, bookmarks, checklist items, and theme across Desktop, iPad, and iPhone:
+Completed chapters, bookmarks, checklist items, recently visited chapters, and theme sync automatically across Desktop, iPad, and iPhone with zero login required:
 
 1. **Create the table & RLS policies:** Open your Supabase Dashboard → **SQL Editor**, paste the contents of `supabase/schema.sql`, and run it.
-2. **Verify Auth settings:** In **Authentication → URL Configuration**, add your GitHub Pages URL (`https://<your-username>.github.io/<repo>/`) to **Redirect URLs** (needed if you use Magic Link login or email confirmation).
-3. **Add your public project config:** Edit `assets/js/sync-config.js` and fill in your **Project URL** (`https://<project-ref>.supabase.co`) and **Anon / Publishable Key**. *(Never put your `service_role` key in client files.)*
-4. **Push & Sign In:** Push to GitHub, click **Sync** in the top header on each device, and sign in with the same email/password (or Magic Link). Offline edits queue automatically and merge when back online.
+2. **Automatic Sync:** `assets/js/sync-config.js` is preconfigured for your personal Supabase project (`ankit-default` row). Offline edits queue locally and merge automatically when back online.
+3. **Resetting Progress:** Click **Reset Progress** on the Homepage or inside the **Sync** modal to clear both local and Supabase progress.
 
 ---
 
