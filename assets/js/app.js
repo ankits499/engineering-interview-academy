@@ -27,7 +27,9 @@
       recentChapters: [],
       recentTopics: [],
       bookmarks: [],
-      checklist: {}
+      checklist: {},
+      updatedAt: 0,
+      resetAt: 0
     };
   }
 
@@ -43,13 +45,57 @@
   }
 
   let state = loadState();
+  let refreshChapterCompletionFn = null;
+  let refreshChecklistFn = null;
 
-  function saveState() {
+  function saveState(skipCloudPush) {
+    if (!skipCloudPush) {
+      state.updatedAt = Date.now();
+    }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) {
       // Ignore quota/private-mode storage errors gracefully
     }
+    if (!skipCloudPush && window.EIA_SYNC) {
+      window.EIA_SYNC.schedulePush(() => state);
+    }
+  }
+
+  function refreshAllViews() {
+    document.documentElement.setAttribute('data-theme', state.theme === 'dark' ? 'dark' : 'light');
+    const themeBtn = document.getElementById('themeBtn');
+    if (themeBtn) themeBtn.textContent = state.theme === 'dark' ? 'Light' : 'Dark';
+
+    const pageType = document.body.dataset.page;
+    if (pageType === 'home') renderHomepage();
+    else if (pageType === 'topics') renderTopicsGrid('topicsCatalogGrid');
+    else if (pageType === 'kafka-landing') renderKafkaLanding();
+    else if (pageType === 'chapter') {
+      if (refreshChapterCompletionFn) refreshChapterCompletionFn();
+      if (refreshChecklistFn) refreshChecklistFn();
+      applyRevisionMode(state.revisionMode, true);
+    }
+    updateBookmarksUI();
+  }
+
+  function resetAllProgress() {
+    if (!window.confirm('Reset all completed chapters, bookmarks, checklist progress, and reading history?')) {
+      return false;
+    }
+    const now = Date.now();
+    state = Object.assign(defaultState(), {
+      theme: state.theme,
+      revisionMode: state.revisionMode,
+      updatedAt: now,
+      resetAt: now
+    });
+    saveState(true);
+    refreshAllViews();
+    if (window.EIA_SYNC && window.EIA_SYNC.getSession()) {
+      window.EIA_SYNC.pushNow(state);
+    }
+    return true;
   }
 
   function getCompletedList(topicId) {
@@ -93,6 +139,7 @@
           '<span class="kbd-hint">/</span>' +
         '</button>' +
         '<button class="btn-header" id="bookmarksBtn" type="button" aria-label="Open bookmarks">&#9734; <span class="btn-label-desktop">Saved</span> (<span id="bookmarkCount">0</span>)</button>' +
+        '<button class="btn-header" id="syncBtn" type="button" aria-label="Cloud sync and reset"><span class="sync-dot" id="syncHeaderDot"></span><span class="btn-label-desktop" id="syncHeaderLabel">Sync</span></button>' +
         '<button class="btn-header" id="themeBtn" type="button" aria-label="Toggle color theme">Dark</button>' +
       '</div>';
 
@@ -142,7 +189,22 @@
       '<span>Study guide update ready.</span>' +
       '<button class="btn-primary" id="swReloadBtn" type="button" style="padding:5px 11px;font-size:12px;">Refresh</button>';
 
-    document.body.prepend(swToast, lightbox, searchModal, bookmarksDrawer, progressLine, header);
+    const syncModal = document.createElement('div');
+    syncModal.className = 'modal-overlay';
+    syncModal.id = 'syncModal';
+    syncModal.setAttribute('role', 'dialog');
+    syncModal.setAttribute('aria-modal', 'true');
+    syncModal.setAttribute('aria-label', 'Cloud Sync and Progress');
+    syncModal.innerHTML =
+      '<div class="sync-modal">' +
+        '<div class="sync-modal-head">' +
+          '<strong style="font-size:15px;">Cloud Sync &amp; Progress</strong>' +
+          '<button class="btn-header" id="closeSyncModal" type="button" style="height:30px;padding:0 10px;font-size:12px;">Close</button>' +
+        '</div>' +
+        '<div class="sync-modal-body" id="syncModalBody"></div>' +
+      '</div>';
+
+    document.body.prepend(swToast, syncModal, lightbox, searchModal, bookmarksDrawer, progressLine, header);
   }
 
   // ==================== THEME & MERMAID ====================
@@ -191,12 +253,12 @@
     });
   }
 
-  function applyTheme(t) {
+  function applyTheme(t, skipSave) {
     state.theme = t === 'dark' ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', state.theme);
     const btn = document.getElementById('themeBtn');
     if (btn) btn.textContent = state.theme === 'dark' ? 'Light' : 'Dark';
-    saveState();
+    if (!skipSave) saveState();
     renderMermaid(state.theme);
   }
 
@@ -298,6 +360,8 @@
         if (drawer) drawer.classList.remove('open');
         const lb = document.getElementById('imgLightbox');
         if (lb) lb.classList.remove('open');
+        const sm = document.getElementById('syncModal');
+        if (sm) sm.classList.remove('open');
       }
     });
 
@@ -361,17 +425,31 @@
     // Overall progress widget
     const progressEl = document.getElementById('overallProgress');
     if (progressEl && kafka) {
+      const sync = window.EIA_SYNC;
+      const session = sync ? sync.getSession() : null;
+      const syncLabel = session && session.user ? ('Synced (' + session.user.email + ')') : 'Local only';
       progressEl.innerHTML =
         '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;">' +
           '<strong style="font-size:15px;">Apache Kafka Mastery</strong>' +
           '<span style="font-family:var(--font-mono);font-size:13px;color:var(--text-secondary);">' + kafkaDone.length + ' / ' + kafka.chapterCount + ' chapters (' + pct + '%)</span>' +
         '</div>' +
         '<div class="progress-track" style="height:8px;margin-bottom:12px;"><div class="progress-fill" style="width:' + pct + '%"></div></div>' +
-        '<div style="display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--text-muted);">' +
+        '<div style="display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--text-muted);margin-bottom:12px;">' +
           '<span>Available guides: <strong style="color:var(--text-primary);">1</strong></span>' +
-          '<span>Total reading time: <strong style="color:var(--text-primary);">~' + kafka.totalMinutes + ' min</strong></span>' +
+          '<span>Total study time: <strong style="color:var(--text-primary);">~' + kafka.totalMinutes + ' min</strong></span>' +
           '<span>Saved bookmarks: <strong style="color:var(--text-primary);">' + state.bookmarks.length + '</strong></span>' +
+        '</div>' +
+        '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-top:10px;border-top:1px solid var(--border-color);font-size:12.5px;">' +
+          '<span style="color:var(--text-muted);">Cloud Sync: <strong style="color:var(--text-primary);">' + escapeHtml(syncLabel) + '</strong></span>' +
+          '<div style="display:flex;gap:8px;">' +
+            '<button type="button" class="btn-secondary" id="homeOpenSyncBtn" style="padding:5px 10px;font-size:12px;">Manage Sync</button>' +
+            '<button type="button" class="btn-danger" id="homeResetProgressBtn" style="padding:5px 10px;font-size:12px;">Reset Progress</button>' +
+          '</div>' +
         '</div>';
+      const syncBtn = document.getElementById('homeOpenSyncBtn');
+      if (syncBtn) syncBtn.addEventListener('click', () => openSyncModal());
+      const resetBtn = document.getElementById('homeResetProgressBtn');
+      if (resetBtn) resetBtn.addEventListener('click', () => resetAllProgress());
     }
 
     // Continue Learning widget
@@ -544,12 +622,12 @@
     target.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  function applyRevisionMode(on) {
+  function applyRevisionMode(on, skipSave) {
     state.revisionMode = !!on;
     document.body.classList.toggle('revision-mode', state.revisionMode);
     const btn = document.getElementById('revisionBtn');
     if (btn) btn.classList.toggle('active', state.revisionMode);
-    saveState();
+    if (!skipSave) saveState();
   }
 
   function setupChapterPage() {
@@ -697,6 +775,7 @@
         a.classList.toggle('completed', doneList.includes(a.dataset.ch));
       });
     }
+    refreshChapterCompletionFn = refreshCompletion;
 
     function toggleComplete() {
       const doneList = getCompletedList(topicId).slice();
@@ -761,7 +840,7 @@
     const exitRevBtn = document.getElementById('exitRevisionBtn');
     if (revBtn) revBtn.addEventListener('click', () => applyRevisionMode(!state.revisionMode));
     if (exitRevBtn) exitRevBtn.addEventListener('click', () => applyRevisionMode(false));
-    applyRevisionMode(state.revisionMode);
+    applyRevisionMode(state.revisionMode, true);
 
     // Q&A filters & expand/collapse
     document.querySelectorAll('[data-qa-filter]').forEach((btn) => {
@@ -801,6 +880,7 @@
         if (scoreEl) scoreEl.textContent = count + ' / ' + checkInputs.length + ' ready';
       }
       if (!state.checklist[topicId]) state.checklist[topicId] = savedChecks;
+      refreshChecklistFn = updateChecklist;
       checkInputs.forEach((inp) => {
         inp.addEventListener('change', () => {
           const arr = Array.isArray(state.checklist[topicId]) ? state.checklist[topicId].slice() : [];
@@ -913,11 +993,251 @@
     });
   }
 
+  // ==================== CLOUD SYNC UI ====================
+  function updateSyncHeaderBadge(status, errMsg) {
+    const sync = window.EIA_SYNC;
+    const dot = document.getElementById('syncHeaderDot');
+    const lbl = document.getElementById('syncHeaderLabel');
+    if (!dot || !lbl || !sync) return;
+
+    const session = sync.getSession();
+    const cfg = sync.getConfig();
+    dot.classList.remove('ok', 'pending', 'err');
+
+    if (!cfg.configured || !session) {
+      lbl.textContent = 'Sync';
+      return;
+    }
+    if (status === 'error') {
+      dot.classList.add('err');
+      lbl.textContent = 'Sync Err';
+    } else if (!navigator.onLine || status === 'offline' || sync.isPending()) {
+      dot.classList.add('pending');
+      lbl.textContent = navigator.onLine ? 'Syncing' : 'Offline';
+    } else {
+      dot.classList.add('ok');
+      lbl.textContent = 'Synced';
+    }
+  }
+
+  function renderSyncModalBody(feedback, isErr) {
+    const body = document.getElementById('syncModalBody');
+    const sync = window.EIA_SYNC;
+    if (!body || !sync) return;
+
+    const cfg = sync.getConfig();
+    const session = sync.getSession();
+    const lastSync = sync.getLastSync();
+    const lastSyncText = lastSync ? new Date(lastSync).toLocaleString() : 'Never';
+
+    let html = '';
+    if (feedback) {
+      html += '<div class="sync-msg show ' + (isErr ? 'err' : 'ok') + '">' + escapeHtml(feedback) + '</div>';
+    }
+
+    if (!cfg.configured) {
+      html +=
+        '<div style="font-size:13.5px;color:var(--text-secondary);line-height:1.55;">' +
+          '<strong>Setup Required:</strong> Add your Supabase Project URL and Anon/Publishable Key in <code>assets/js/sync-config.js</code> (and run <code>supabase/schema.sql</code> in Supabase SQL Editor), or test it directly below:' +
+        '</div>' +
+        '<div class="sync-field"><label for="supaUrlInput">Supabase Project URL</label><input id="supaUrlInput" type="url" placeholder="https://xxxx.supabase.co" value="' + escapeHtml(cfg.url) + '" /></div>' +
+        '<div class="sync-field"><label for="supaKeyInput">Supabase Anon / Publishable Key</label><input id="supaKeyInput" type="text" placeholder="eyJ... or sb_publishable_..." value="' + escapeHtml(cfg.anonKey) + '" /></div>' +
+        '<button type="button" class="btn-primary" id="saveSupaCfgBtn">Save Supabase Config</button>';
+    } else if (session && session.user) {
+      html +=
+        '<div style="background:var(--bg-app);border:1px solid var(--border-color);border-radius:var(--radius-sm);padding:12px 14px;font-size:13.5px;">' +
+          '<div><strong>Signed in as:</strong> ' + escapeHtml(session.user.email || session.user.id) + '</div>' +
+          '<div style="color:var(--text-muted);font-size:12.5px;margin-top:4px;">Status: ' + (navigator.onLine ? (sync.isPending() ? 'Pending sync' : 'Up to date') : 'Offline (changes queued)') + ' &bull; Last sync: ' + escapeHtml(lastSyncText) + '</div>' +
+        '</div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+          '<button type="button" class="btn-primary" id="syncNowBtn">Sync Now</button>' +
+          '<button type="button" class="btn-secondary" id="signOutBtn">Sign Out</button>' +
+        '</div>';
+    } else {
+      html +=
+        '<p style="margin:0;font-size:13.5px;color:var(--text-secondary);">Sign in with your account on each device to sync completed chapters, bookmarks, checklist items, and theme automatically.</p>' +
+        '<div class="sync-field"><label for="syncEmail">Email</label><input id="syncEmail" type="email" autocomplete="email" placeholder="you@example.com" /></div>' +
+        '<div class="sync-field"><label for="syncPassword">Password (optional if using Magic Link)</label><input id="syncPassword" type="password" autocomplete="current-password" placeholder="••••••••" /></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+          '<button type="button" class="btn-primary" id="signInBtn">Sign In</button>' +
+          '<button type="button" class="btn-secondary" id="signUpBtn">Create Account</button>' +
+          '<button type="button" class="btn-secondary" id="magicLinkBtn">Email Magic Link</button>' +
+        '</div>';
+    }
+
+    html +=
+      '<div style="border-top:1px solid var(--border-color);padding-top:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">' +
+        '<span style="font-size:12.5px;color:var(--text-muted);">Clear all study progress on this device' + (session ? ' and cloud' : '') + ':</span>' +
+        '<button type="button" class="btn-danger" id="modalResetBtn">Reset Progress</button>' +
+      '</div>';
+
+    body.innerHTML = html;
+
+    const saveCfgBtn = document.getElementById('saveSupaCfgBtn');
+    if (saveCfgBtn) {
+      saveCfgBtn.addEventListener('click', () => {
+        const u = document.getElementById('supaUrlInput').value;
+        const k = document.getElementById('supaKeyInput').value;
+        if (!u || !k) {
+          renderSyncModalBody('Please enter both Project URL and Anon Key.', true);
+          return;
+        }
+        sync.saveConfigOverride(u, k);
+        renderSyncModalBody('Supabase config saved locally. Now sign in below!', false);
+      });
+    }
+
+    const syncNowBtn = document.getElementById('syncNowBtn');
+    if (syncNowBtn) {
+      syncNowBtn.addEventListener('click', async () => {
+        syncNowBtn.disabled = true;
+        syncNowBtn.textContent = 'Syncing...';
+        await sync.pullAndMerge(() => state, (merged) => {
+          state = Object.assign(defaultState(), merged);
+          saveState(true);
+          refreshAllViews();
+        });
+        renderSyncModalBody('Sync complete!', false);
+      });
+    }
+
+    const signOutBtn = document.getElementById('signOutBtn');
+    if (signOutBtn) {
+      signOutBtn.addEventListener('click', async () => {
+        await sync.signOut();
+        updateSyncHeaderBadge();
+        renderSyncModalBody('Signed out. Local progress remains on this device.', false);
+      });
+    }
+
+    const signInBtn = document.getElementById('signInBtn');
+    if (signInBtn) {
+      signInBtn.addEventListener('click', async () => {
+        const email = document.getElementById('syncEmail').value;
+        const pw = document.getElementById('syncPassword').value;
+        if (!email || !pw) return renderSyncModalBody('Enter both email and password to sign in.', true);
+        try {
+          signInBtn.disabled = true;
+          await sync.signInWithPassword(email, pw);
+          await sync.pullAndMerge(() => state, (merged) => {
+            state = Object.assign(defaultState(), merged);
+            saveState(true);
+            refreshAllViews();
+          });
+          updateSyncHeaderBadge('synced');
+          renderSyncModalBody('Signed in and synced!', false);
+        } catch (err) {
+          renderSyncModalBody(err.message || 'Sign in failed.', true);
+        }
+      });
+    }
+
+    const signUpBtn = document.getElementById('signUpBtn');
+    if (signUpBtn) {
+      signUpBtn.addEventListener('click', async () => {
+        const email = document.getElementById('syncEmail').value;
+        const pw = document.getElementById('syncPassword').value;
+        if (!email || !pw) return renderSyncModalBody('Enter email and a password (6+ chars) to create an account.', true);
+        try {
+          signUpBtn.disabled = true;
+          const res = await sync.signUp(email, pw);
+          if (res && res.access_token) {
+            await sync.pushNow(state);
+            updateSyncHeaderBadge('synced');
+            renderSyncModalBody('Account created and progress synced!', false);
+          } else {
+            renderSyncModalBody('Check your email to confirm your account, then sign in.', false);
+          }
+        } catch (err) {
+          renderSyncModalBody(err.message || 'Sign up failed.', true);
+        }
+      });
+    }
+
+    const magicBtn = document.getElementById('magicLinkBtn');
+    if (magicBtn) {
+      magicBtn.addEventListener('click', async () => {
+        const email = document.getElementById('syncEmail').value;
+        if (!email) return renderSyncModalBody('Enter your email address for a Magic Link.', true);
+        try {
+          magicBtn.disabled = true;
+          await sync.sendMagicLink(email);
+          renderSyncModalBody('Magic link sent! Open it in this browser on your device to sign in.', false);
+        } catch (err) {
+          renderSyncModalBody(err.message || 'Could not send magic link.', true);
+        }
+      });
+    }
+
+    const modalResetBtn = document.getElementById('modalResetBtn');
+    if (modalResetBtn) {
+      modalResetBtn.addEventListener('click', () => {
+        if (resetAllProgress()) {
+          renderSyncModalBody('All progress has been reset.', false);
+        }
+      });
+    }
+  }
+
+  function openSyncModal() {
+    const modal = document.getElementById('syncModal');
+    if (!modal) return;
+    renderSyncModalBody();
+    modal.classList.add('open');
+  }
+
+  async function setupSyncUI() {
+    const sync = window.EIA_SYNC;
+    const syncBtn = document.getElementById('syncBtn');
+    const modal = document.getElementById('syncModal');
+    const closeBtn = document.getElementById('closeSyncModal');
+
+    if (syncBtn) syncBtn.addEventListener('click', openSyncModal);
+    if (closeBtn && modal) closeBtn.addEventListener('click', () => modal.classList.remove('open'));
+    if (modal) modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('open'); });
+
+    if (!sync) return;
+
+    sync.onUpdate((status, msg) => {
+      updateSyncHeaderBadge(status, msg);
+      if (status === 'synced' && document.body.dataset.page === 'home') {
+        renderHomepage();
+      }
+    });
+
+    const fromMagicLink = await sync.handleAuthHashCallback();
+    updateSyncHeaderBadge();
+
+    if (sync.getSession() && sync.getConfig().configured && navigator.onLine) {
+      await sync.pullAndMerge(() => state, (merged) => {
+        state = Object.assign(defaultState(), merged);
+        saveState(true);
+        refreshAllViews();
+      });
+      if (fromMagicLink) {
+        openSyncModal();
+        renderSyncModalBody('Signed in via Magic Link and synced!', false);
+      }
+    }
+
+    window.addEventListener('online', () => {
+      updateSyncHeaderBadge();
+      if (sync.getSession() && sync.getConfig().configured) {
+        sync.pullAndMerge(() => state, (merged) => {
+          state = Object.assign(defaultState(), merged);
+          saveState(true);
+          refreshAllViews();
+        });
+      }
+    });
+    window.addEventListener('offline', () => updateSyncHeaderBadge('offline'));
+  }
+
   // ==================== BOOTSTRAP ====================
   document.addEventListener('DOMContentLoaded', () => {
     injectSharedChrome();
     prepareMermaidSources();
-    applyTheme(state.theme);
+    applyTheme(state.theme, true);
     setupSearch();
 
     // Theme toggle
@@ -987,5 +1307,6 @@
 
     updateBookmarksUI();
     setupPWA();
+    setupSyncUI();
   });
 })();

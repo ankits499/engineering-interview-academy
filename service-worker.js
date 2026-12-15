@@ -1,6 +1,6 @@
 /* Engineering Interview Academy — Service Worker */
 
-const CACHE_VERSION = 'v1.1.0';
+const CACHE_VERSION = 'v1.2.0';
 const STATIC_CACHE = 'eia-static-' + CACHE_VERSION;
 const RUNTIME_CACHE = 'eia-runtime-' + CACHE_VERSION;
 
@@ -12,6 +12,8 @@ const PRECACHE_PATHS = [
   'assets/css/app.css',
   'assets/js/catalog.js',
   'assets/js/search-data.js',
+  'assets/js/sync-config.js',
+  'assets/js/sync.js',
   'assets/js/app.js',
   'assets/icons/favicon.svg',
   'assets/icons/favicon-32.png',

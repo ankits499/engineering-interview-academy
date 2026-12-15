@@ -1464,6 +1464,103 @@ body.revision-mode .revision-banner { display: flex; }
 
 .sw-toast.open { display: flex; }
 
+/* Cloud Sync Modal */
+.sync-modal {
+  width: 100%;
+  max-width: 460px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  max-height: 86vh;
+  overflow-y: auto;
+}
+
+.sync-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.sync-modal-body {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sync-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sync-field label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.sync-field input {
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-app);
+  color: var(--text-primary);
+  font-size: 16px;
+  font-family: var(--font-sans);
+}
+
+.sync-field input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.sync-msg {
+  font-size: 13px;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  display: none;
+}
+
+.sync-msg.show { display: block; }
+.sync-msg.err { background: var(--danger-soft); color: var(--danger); }
+.sync-msg.ok { background: var(--success-soft); color: var(--success); }
+
+.btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+  border-radius: var(--radius-sm);
+  padding: 8px 13px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: var(--font-sans);
+  cursor: pointer;
+}
+
+.sync-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  display: inline-block;
+  flex-shrink: 0;
+}
+.sync-dot.ok { background: var(--success); }
+.sync-dot.pending { background: var(--warning); }
+.sync-dot.err { background: var(--danger); }
+
 /* Tablet / iPad */
 @media (max-width: 1024px) {
   .menu-toggle { display: inline-flex; }

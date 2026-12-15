@@ -154,7 +154,18 @@ When adding new study guides or chapters:
 
 ---
 
-## 10. Troubleshooting Service Worker & Caching Issues
+## 10. Cross-Device Sync with Supabase (Optional)
+
+By default, progress is stored locally in `localStorage` (`eia_state_v1`). To sync completed chapters, bookmarks, checklist items, and theme across Desktop, iPad, and iPhone:
+
+1. **Create the table & RLS policies:** Open your Supabase Dashboard → **SQL Editor**, paste the contents of `supabase/schema.sql`, and run it.
+2. **Verify Auth settings:** In **Authentication → URL Configuration**, add your GitHub Pages URL (`https://<your-username>.github.io/<repo>/`) to **Redirect URLs** (needed if you use Magic Link login or email confirmation).
+3. **Add your public project config:** Edit `assets/js/sync-config.js` and fill in your **Project URL** (`https://<project-ref>.supabase.co`) and **Anon / Publishable Key**. *(Never put your `service_role` key in client files.)*
+4. **Push & Sign In:** Push to GitHub, click **Sync** in the top header on each device, and sign in with the same email/password (or Magic Link). Offline edits queue automatically and merge when back online.
+
+---
+
+## 11. Troubleshooting Service Worker & Caching Issues
 
 - **Updates not appearing immediately:** HTML pages use a *Network-First* strategy, while CSS/JS/images use *Stale-While-Revalidate*. When `CACHE_VERSION` changes in `service-worker.js`, an in-app toast (*"Study guide update ready — Refresh"*) appears on the next visit. Reload once (or twice after SW activation) to load the latest bundle.
 - **Hard reset during local testing:** Open **DevTools → Application → Storage → Clear site data** (or unregister the Service Worker and reload).
