@@ -40,7 +40,7 @@
           <header class="chapter-header">
             <div class="chapter-meta-row">
               <span class="chapter-kicker">D. System Design & Interviews &bull; Chapter 14</span>
-              <span class="reading-time-pill">~4 min read</span>
+              <span class="reading-time-pill">~8 min revision</span>
             </div>
             <h1>Quick Revision and Interview Cheat Sheet</h1>
             <p class="chapter-lead">One-page architecture summary, trade-off matrix, and 25 must-remember interview points.</p>
@@ -116,7 +116,7 @@
     <li><strong>Idempotent producer scope:</strong> Protects only within one producer session (PID) and one partition—does not deduplicate across pod restarts.</li>
     <li><strong>Never dual-write DB + Kafka:</strong> Always use the Transactional Outbox Pattern + CDC (Debezium).</li>
     <li><strong>Kafka EOS stops at external boundaries:</strong> Use At-Least-Once + DB Unique Constraints / Idempotency Keys for external DBs and payment APIs.</li>
-    <li><strong>Consumers cannot exceed partitions:</strong> Extra instances in the same group stay idle.</li>
+    <li><strong>Consumers cannot exceed partitions (standard groups):</strong> Extra instances in a standard consumer group stay idle; use Share Groups (Kafka 4.2+) when unordered multi-consumer per-partition work queues are needed.</li>
     <li><strong>Partition resizing traps:</strong> Increasing partitions changes <code>hash(key) % N</code> and breaks key ordering without moving old data; decreasing partitions is not supported in place.</li>
     <li><strong>Sticky Partitioner for keyless writes:</strong> Fills one batch before rotating partitions, beating naive round-robin.</li>
     <li><strong>Two consumer liveness timers:</strong> <code>session.timeout.ms</code> (heartbeat thread) AND <code>max.poll.interval.ms</code> (processing loop).</li>
@@ -132,7 +132,7 @@
     <li><strong>Schema Registry Compatibility:</strong> Backward = upgrade consumers first; Forward = upgrade producers first; Full = any order.</li>
     <li><strong>Monitor <code>UnderReplicatedPartitions</code> &amp; <code>OfflinePartitionsCount</code>:</strong> Both should be 0 in healthy steady state.</li>
     <li><strong>Tiered Storage (KIP-405):</strong> Offloads closed segments to S3/GCS, decoupling long retention from broker NVMe disks—but does <em>not</em> support compacted topics.</li>
-    <li><strong>Kafka 4.0 Modern Additions:</strong> Watch for <strong>KIP-966 (ELR, preview)</strong> for safer clean leader recovery and <strong>KIP-932 (Share Groups, early access)</strong> for queue-style per-record ACKs.</li>
+    <li><strong>Kafka 4.x Modern Additions:</strong> Watch for <strong>KIP-848</strong> (GA in 4.0; opt-in via <code>group.protocol=consumer</code>), <strong>KIP-932 Share Groups</strong> (Early Access in 4.0 &rarr; Production-Ready in Kafka 4.2 for queue-style per-record ACKs), and <strong>KIP-966 (ELR)</strong> for safer clean leader recovery.</li>
     <li><strong>Always frame answers as trade-offs:</strong> Durability vs. availability, throughput vs. latency, ordering vs. retry throughput, ECST payload size vs. callback storms.</li>
   </ol>
 

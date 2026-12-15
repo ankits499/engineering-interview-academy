@@ -40,7 +40,7 @@
           <header class="chapter-header">
             <div class="chapter-meta-row">
               <span class="chapter-kicker">C. Internals & Production &bull; Chapter 10</span>
-              <span class="reading-time-pill">~4 min read</span>
+              <span class="reading-time-pill">~10 min read</span>
             </div>
             <h1>Performance, Scalability and Production Challenges</h1>
             <p class="chapter-lead">Consumer lag, rebalance storms, hot keys, claim-check pattern, Tiered Storage (KIP-405), and metrics.</p>
@@ -110,6 +110,33 @@
   <div class="callout takeaway">
     <div class="callout-title">Key Takeaway</div>
     <p>Production Kafka incidents almost always trace back to partition skew (hot keys), slow downstream consumers pushing reads out of the OS Page Cache, rebalance storms, or replication bottlenecks (<code>UnderReplicatedPartitions &gt; 0</code>).</p>
+  </div>
+
+  <div class="deep-detail">
+    <h3 id="ch10-capacity">Production Capacity Planning (Disk, Network &amp; Partitions)</h3>
+    <ul>
+      <li><strong>Partition Count Estimation:</strong> <code>Partitions &ge; max(Target Throughput / Single-Partition Write Throughput, Target Throughput / Single-Consumer Throughput)</code>, keeping total replicas per broker bounded and balanced across racks/AZs.</li>
+      <li><strong>Disk Capacity:</strong> <code>Compressed Daily Bytes &times; Retention Days &times; RF &times; 1.3</code> (leaves ~25–30% headroom for index files, compaction bursts, and avoiding full-disk broker crashes).</li>
+      <li><strong>Network Bandwidth (Often the First Bottleneck!):</strong>
+        <ul>
+          <li><em>Cluster Ingress:</em> Producer write rate (<code>W</code>).</li>
+          <li><em>Internal Replication Traffic:</em> <code>(RF - 1) &times; W</code> cross-broker follower fetch traffic (for <code>RF=3</code>, replication adds <code>2 &times; W</code> of network traffic!).</li>
+          <li><em>Consumer Egress Fan-Out:</em> <code>G &times; W</code> where <code>G</code> is the number of active independent consumer groups reading the topic. Five groups reading a 200 MB/s stream require <strong>1 GB/s</strong> of NIC egress even before replication!</li>
+        </ul>
+      </li>
+    </ul>
+
+    <h3 id="ch10-security">Kafka Security &amp; Multi-Tenant Isolation</h3>
+    <ul>
+      <li><strong>Encryption in Transit (TLS/SSL):</strong> Encrypts client-to-broker and inter-broker traffic; remember the trade-off that broker-terminated TLS disables OS <code>sendfile()</code> zero-copy, increasing broker CPU usage.</li>
+      <li><strong>Authentication vs. Authorization:</strong>
+        <ul>
+          <li><em>Authentication (Who are you?):</em> <strong>mTLS</strong> (client certificates), <strong>SASL/SCRAM-SHA-256/512</strong>, or <strong>SASL/OAUTHBEARER</strong> (OIDC tokens).</li>
+          <li><em>Authorization (What can you do?):</em> Kafka <strong>ACLs</strong> (stored in KRaft metadata) enforcing least privilege per principal—e.g., Producer gets <code>WRITE</code> + <code>DESCRIBE</code> only on <code>orders.events</code>; Consumer gets <code>READ</code> on <code>orders.events</code> + <code>READ</code> on its specific <code>group.id</code>.</li>
+        </ul>
+      </li>
+      <li><strong>Multi-Tenant Isolation:</strong> Prevent one noisy team from saturating shared brokers using client quotas (<code>producer_byte_rate</code>, <code>consumer_byte_rate</code>, <code>request_percentage</code>) combined with strict topic-prefix ACLs and per-tenant partition/storage limits.</li>
+    </ul>
   </div>
 
   <h3 id="ch10-metrics">Must-Know Kafka Monitoring Metrics</h3>

@@ -40,7 +40,7 @@
           <header class="chapter-header">
             <div class="chapter-meta-row">
               <span class="chapter-kicker">B. Producers, Consumers & Reliability &bull; Chapter 04</span>
-              <span class="reading-time-pill">~5 min read</span>
+              <span class="reading-time-pill">~7 min read</span>
             </div>
             <h1>Producers and Message Publishing</h1>
             <p class="chapter-lead">Batching, compression, acks=0/1/all, idempotent producers, PIDs, and broker failure handling.</p>
@@ -133,7 +133,7 @@
         <span class="six-label">5. Important Limitations</span>
         <ul>
           <li><strong>Session-scoped only:</strong> A pod restart gets a new PID, so app-level retries across restarts can still duplicate unless backed by Outbox/consumer deduplication.</li>
-          <li><strong>Broker PID expiry:</strong> Brokers expire idle PID metadata after <code>transactional.id.expiration.ms</code> (default 7 days); stale retries afterward raise <code>UnknownProducerIdException</code> / <code>OutOfOrderSequenceException</code> (fatal in transactional producers).</li>
+          <li><strong>Broker PID expiry:</strong> Partition leaders expire idle Producer ID metadata after <code>producer.id.expiration.ms</code> (default 7 days), while the Transaction Coordinator expires idle <code>transactional.id</code> state after <code>transactional.id.expiration.ms</code> (default 7 days). Stale retries after expiry raise <code>UnknownProducerIdException</code> / <code>InvalidPidMappingException</code> / <code>OutOfOrderSequenceException</code> (fatal in transactional producers).</li>
         </ul>
       </div>
       <div class="six-cell">

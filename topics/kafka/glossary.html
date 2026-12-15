@@ -69,7 +69,7 @@
         <tr><td><strong>Consumer Group</strong></td><td>Named group of consumers sharing topic partitions (1 partition &rarr; at most 1 consumer in the group).</td></tr>
         <tr><td><strong>Group Coordinator</strong></td><td>Broker managing consumer group heartbeats, membership, rebalances, and offset commits.</td></tr>
         <tr><td><strong>ISR (In-Sync Replicas)</strong></td><td>Leader plus followers currently caught up within <code>replica.lag.time.max.ms</code>.</td></tr>
-        <tr><td><strong>High Watermark (HW)</strong></td><td>Highest offset replicated across all ISR members; consumers only read up to HW.</td></tr>
+        <tr><td><strong>High Watermark (HW)</strong></td><td>Replication visibility boundary advanced by the leader based on ISR replication progress; standard (<code>read_uncommitted</code>) consumers cannot read beyond HW.</td></tr>
         <tr><td><strong>LEO (Log End Offset)</strong></td><td>The offset of the next record to be appended on a replica.</td></tr>
         <tr><td><strong>LSO (Last Stable Offset)</strong></td><td>Lowest offset of any open transaction; caps reads for <code>read_committed</code> consumers.</td></tr>
         <tr><td><strong>PID &amp; Epoch</strong></td><td>Producer ID and monotonic epoch used for idempotent deduplication and transactional zombie fencing.</td></tr>
@@ -78,9 +78,9 @@
         <tr><td><strong>DLQ (Dead Letter Queue)</strong></td><td>Fallback topic isolating unprocessable/poison-pill records for inspection and replay.</td></tr>
         <tr><td><strong>Transactional Outbox</strong></td><td>Pattern storing domain changes and outgoing events in one local ACID DB transaction before CDC relays them to Kafka.</td></tr>
         <tr><td><strong>Claim-Check Pattern</strong></td><td>Storing large (&gt;1 MB) payloads in S3/GCS and publishing only a URI pointer event in Kafka.</td></tr>
-        <tr><td><strong>KIP-848</strong></td><td>Next-generation broker-driven incremental consumer rebalance protocol (GA in Kafka 4.0).</td></tr>
+        <tr><td><strong>KIP-848</strong></td><td>Next-generation broker-driven incremental consumer rebalance protocol (GA in Kafka 4.0; enabled via <code>group.protocol=consumer</code> while <code>classic</code> remains default in 4.x clients).</td></tr>
         <tr><td><strong>ELR (KIP-966)</strong></td><td>Eligible Leader Replicas (preview in Kafka 4.0)—tracks non-ISR replicas guaranteed to hold committed data up to the frozen High Watermark.</td></tr>
-        <tr><td><strong>Share Groups (KIP-932)</strong></td><td>Early-access Kafka 4.0 queue-style consumer model allowing multiple consumers per partition with per-record ACKs (<code>ACCEPT</code>/<code>RELEASE</code>/<code>REJECT</code>).</td></tr>
+        <tr><td><strong>Share Groups (KIP-932)</strong></td><td>Queue-style consumer model (Early Access in 4.0, Production-Ready in Kafka 4.2) using <code>KafkaShareConsumer</code> to allow multiple consumers per partition with per-record ACKs (<code>ACCEPT</code>/<code>RELEASE</code>/<code>REJECT</code>/<code>RENEW</code>).</td></tr>
         <tr><td><strong>Zero-Copy (<code>sendfile</code>)</strong></td><td>OS kernel optimization transferring bytes directly from OS Page Cache to NIC socket buffer without user-space copies.</td></tr>
       </tbody>
     </table>

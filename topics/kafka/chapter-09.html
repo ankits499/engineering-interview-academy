@@ -40,7 +40,7 @@
           <header class="chapter-header">
             <div class="chapter-meta-row">
               <span class="chapter-kicker">C. Internals & Production &bull; Chapter 09</span>
-              <span class="reading-time-pill">~4 min read</span>
+              <span class="reading-time-pill">~8 min read</span>
             </div>
             <h1>Kafka Storage Internals</h1>
             <p class="chapter-lead">Log segments, sparse indexes, retention vs log compaction, tombstones, page cache, and sendfile().</p>
@@ -68,10 +68,17 @@
 
     <h3 id="ch9-retention">Retention Policies, Log Compaction &amp; Tombstones</h3>
     <ul>
-      <li><strong>Delete Retention (<code>cleanup.policy=delete</code>):</strong> Removes closed segments older than <code>retention.ms</code> (default 7 days) OR when total partition size exceeds <code>retention.bytes</code>. (Active segments are never deleted until rolled.)</li>
-      <li><strong>Log Compaction (<code>cleanup.policy=compact</code>):</strong> Retains <em>at least the latest value for every unique message key</em> indefinitely, discarding older superseded updates for the same key. Ideal for stateful changelogs, user profile snapshots, or <code>__consumer_offsets</code>. <strong>Important nuance:</strong> Only <em>closed</em> segments are compacted asynchronously by background Log Cleaner threads—the <strong>active segment is never compacted</strong>, so live tailing consumers still observe every intermediate update until compaction runs later.</li>
+      <li><strong>Delete Retention (<code>cleanup.policy=delete</code>):</strong> Removes closed segments once <em>either</em> <code>retention.ms</code> (default 7 days) <em>or</em> <code>retention.bytes</code> per partition is exceeded (whichever triggers first). Active segments are never deleted until rolled.</li>
+      <li><strong>Log Compaction (<code>cleanup.policy=compact</code>) &amp; Hybrid (<code>compact,delete</code>):</strong> Retains <em>at least the latest value for every unique message key</em> indefinitely (or until <code>retention.ms</code> if combined with <code>delete</code>), discarding older superseded updates for the same key. Ideal for stateful changelogs, user profile snapshots, or <code>__consumer_offsets</code>. <strong>Important nuance:</strong> Only <em>closed</em> segments are compacted asynchronously by background Log Cleaner threads—the <strong>active segment is never compacted</strong>, so live tailing consumers still observe every intermediate update until compaction runs later.</li>
       <li><strong>Tombstone Messages:</strong> In a compacted topic, how do you delete a key? Produce a record with that <code>key</code> and a <strong><code>null</code> value</strong>. Consumers treat it as a delete event. Compaction preserves the tombstone for <code>delete.retention.ms</code> (default 24 hours) so slow/offline consumers still observe the deletion before the tombstone is purged forever.</li>
+      <li><strong>How Long to Retain Events:</strong> Size retention around worst-case incident recovery + downstream replay SLAs (typically 3–7 days on local NVMe for operational topics, or 30–365+ days via Tiered Storage for audit/analytics replay).</li>
       <li><strong>Consumer Offsets Retention:</strong> Stored in the compacted <code>__consumer_offsets</code> topic. If a consumer group goes completely inactive for longer than <code>offsets.retention.minutes</code> (default 7 days), its offsets expire and future restarts fall back to <code>auto.offset.reset</code> (<code>earliest</code> or <code>latest</code>).</li>
+    </ul>
+
+    <h3 id="ch9-sizing">Storage &amp; Disk Capacity Sizing</h3>
+    <ul>
+      <li><strong>Capacity Formula:</strong> <code>Total Cluster Disk = Compressed Daily Ingress &times; Retention Days &times; Replication Factor &times; 1.3 (headroom)</code>. The ~30% headroom covers segment indexes (<code>.index</code>/<code>.timeindex</code>), metadata logs, uncommitted/compaction spikes, and OS filesystem safety margin (never let broker disks exceed ~75–80%).</li>
+      <li><strong>Worked Example:</strong> 100,000 events/sec &times; 1 KB raw = 100 MB/s raw. With <code>zstd</code>/<code>lz4</code> (2.5&times; compression) &rarr; 40 MB/s compressed &approx; <strong>3.46 TB/day</strong>. For 7-day retention with <code>RF=3</code>: <code>3.46 TB &times; 7 &times; 3 &approx; 72.7 TB</code> replicated data &rarr; provision <strong>~95–100 TB</strong> total NVMe across the cluster.</li>
     </ul>
   </div>
 

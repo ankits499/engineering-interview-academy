@@ -40,7 +40,7 @@
           <header class="chapter-header">
             <div class="chapter-meta-row">
               <span class="chapter-kicker">D. System Design & Interviews &bull; Chapter 11</span>
-              <span class="reading-time-pill">~5 min read</span>
+              <span class="reading-time-pill">~15 min read</span>
             </div>
             <h1>Event-Driven Architecture and System Design</h1>
             <p class="chapter-lead">Pub/sub vs event-carried state, Transactional Outbox + CDC, Schema Registry, and 5 blueprints.</p>
@@ -97,7 +97,7 @@
   <div class="deep-detail">
     <h3 id="ch11-schema">Schema Evolution &amp; Schema Registry</h3>
     <p>
-      In distributed teams, producers and consumers deploy independently. Without schema contracts, adding or renaming a JSON field silently breaks downstream pipelines. A <strong>Schema Registry</strong> stores versioned schemas (Avro, Protobuf, JSON Schema) separately from records—records carry only a tiny 4-byte schema ID in the header/prefix.
+      In distributed teams, producers and consumers deploy independently. Without schema contracts, adding or renaming a JSON field silently breaks downstream pipelines. A <strong>Schema Registry</strong> is a separate companion service (not part of Kafka's native broker record format) that stores versioned schemas (Avro, Protobuf, JSON Schema) out-of-band—client serializers/deserializers prepend an implementation-specific prefix (e.g., Confluent's 1 magic byte + 4-byte schema ID) to the message payload.
     </p>
     <div class="table-wrap">
       <table>

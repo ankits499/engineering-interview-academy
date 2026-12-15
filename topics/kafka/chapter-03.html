@@ -40,7 +40,7 @@
           <header class="chapter-header">
             <div class="chapter-meta-row">
               <span class="chapter-kicker">A. Foundations &bull; Chapter 03</span>
-              <span class="reading-time-pill">~5 min read</span>
+              <span class="reading-time-pill">~8 min read</span>
             </div>
             <h1>Topics, Partitions and Ordering</h1>
             <p class="chapter-lead">Partition scaling, key hashing, sticky partitioning, hot partitions, and sizing strategies.</p>
@@ -68,7 +68,7 @@
       </div>
       <div class="six-cell">
         <span class="six-label">3. How does scaling work?</span>
-        Each partition has its own leader broker and can be read concurrently by a separate consumer in a consumer group. Doubling brokers and partitions roughly doubles parallel write and read capacity.
+        Each partition has its own leader broker and can be read concurrently by a separate consumer in a standard consumer group. Partitions increase <em>potential</em> parallelism rather than guaranteeing linear throughput—actual capacity remains bounded by broker CPU/disk/NIC, replication traffic, producer batching, consumer processing capacity, leader balance, and downstream systems.
       </div>
       <div class="six-cell">
         <span class="six-label">4. Practical Example</span>
@@ -137,11 +137,20 @@
     </ul>
 
     <h3 id="ch3-sizing">How to Choose the Number of Partitions</h3>
-    <p>Use a capacity-driven formula in interviews rather than guessing:</p>
+    <p>Use a capacity-driven formula grounded in workload estimates and benchmarking rather than guessing:</p>
     <ul>
       <li>Let <strong>T</strong> = target topic throughput (MB/s or msgs/s), <strong>P</strong> = max throughput of a single partition write (producer/broker), and <strong>C</strong> = max throughput of a single consumer instance (often the bottleneck due to DB writes or external API calls).</li>
       <li><strong>Formula:</strong> <code>Partitions &ge; max(T / P, T / C)</code>, rounded up to a comfortable multiple of your expected max consumer count (e.g., 12, 24, 30—numbers with many divisors!).</li>
+      <li><strong>Worked Example:</strong> Suppose an order pipeline targets <code>T = 12,000 msgs/s</code>, a single partition handles <code>P = 5,000 msgs/s</code> writes, and one consumer pod processes <code>C = 600 msgs/s</code> (bottlenecked by Postgres upserts). Then <code>max(12,000 / 5,000, 12,000 / 600) = max(2.4, 20) = 20</code>—so choosing <strong>24 partitions</strong> covers peak load with headroom, whereas 6 partitions would starve consumers regardless of how many brokers you add.</li>
       <li><strong>Rule of thumb:</strong> Start right-sized with room for 2–3x growth (e.g., 6–12 partitions for modest services, 24–64+ for high-volume streams), while keeping per-broker partition count healthy (historically &le; 4,000 replicas/broker; KRaft supports much higher cluster totals, though file descriptors, page cache fragmentation, and rebalance cost still favor disciplined sizing).</li>
+    </ul>
+
+    <h3 id="ch3-reassignment">Partition Reassignment &amp; Cluster Scaling</h3>
+    <ul>
+      <li><strong>Adding a new broker does NOT automatically move existing partitions:</strong> Existing topics keep their partitions on the original brokers; only <em>newly created</em> topics/partitions place replicas on the new broker.</li>
+      <li><strong>Partition Reassignment:</strong> To rebalance load onto new brokers, operators run partition reassignment (<code>kafka-reassign-partitions.sh</code> or automated tools like Cruise Control), which copies partition replicas onto target brokers, promotes new leaders, and removes old replicas.</li>
+      <li><strong>Protecting Production Traffic:</strong> Reassignment transfers gigabytes/terabytes of historical log data over the network. Always apply replication bandwidth throttles (<code>leader.replication.throttled.rate</code> / <code>follower.replication.throttled.rate</code>) so data migration doesn't saturate NICs or starve live producers and consumers.</li>
+      <li><strong>Increasing vs. Decreasing Partitions:</strong> Increasing partitions is an online metadata operation (<code>kafka-topics.sh --alter</code>), though it shifts <code>hash(key) % N</code> for new writes while historical records stay in old partitions. Decreasing partitions in place is not supported because Kafka logs are immutable shards—shrinking requires creating a new topic and migrating producers/consumers.</li>
     </ul>
   </div>
 

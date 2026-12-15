@@ -40,7 +40,7 @@
           <header class="chapter-header">
             <div class="chapter-meta-row">
               <span class="chapter-kicker">D. System Design & Interviews &bull; Chapter 13</span>
-              <span class="reading-time-pill">~9 min read</span>
+              <span class="reading-time-pill">~30 min practice</span>
             </div>
             <h1>System Design Interview Scenarios</h1>
             <p class="chapter-lead">5 full whiteboard scenarios: E-commerce Orders, Notifications, Payments, Activity Tracking, Inventory.</p>
@@ -52,7 +52,7 @@
           <div class="inline-toc" id="inlineToc"></div>
 
           <p>
-    Walk through each scenario as you would on a 45-minute system design whiteboard. Expand any scenario to inspect all 11 architectural dimensions.
+    Walk through each scenario as you would on a 45-minute system design whiteboard. Expand any scenario to inspect all 11 architectural dimensions. <em>(Note: Throughput, latency, and partition figures below are hypothetical design assumptions used to demonstrate capacity sizing—always derive them from workload math in your interview.)</em>
   </p>
 
   <!-- SCENARIO 1 -->
@@ -60,10 +60,10 @@
     <summary><span>Scenario 1: Design an Order-Processing System Using Kafka</span><span class="badge badge-adv">E-Commerce</span></summary>
     <div class="collapsible-body">
       <ul>
-        <li><strong>Functional &amp; Non-Functional Requirements:</strong> Place orders, reserve inventory, charge payment, notify customer, update order history. Target 10k orders/sec peak (flash sales), &lt;200 ms checkout API p99, zero lost orders, eventual consistency (&lt;2s) across downstream steps.</li>
+        <li><strong>Functional &amp; Non-Functional Requirements (Hypothetical Sizing Assumptions):</strong> Place orders, reserve inventory, charge payment, notify customer, update order history. Target 10k orders/sec peak (flash sales), &lt;200 ms checkout API p99, zero lost orders, eventual consistency (&lt;2s) across downstream steps.</li>
         <li><strong>High-Level Architecture:</strong> API Gateway &rarr; Order Service (Postgres + Outbox) &rarr; CDC (Debezium) &rarr; Kafka &rarr; Saga Orchestrator / Domain Services (Inventory, Payment, Notification) &rarr; CQRS Read View (Elasticsearch/Redis).</li>
         <li><strong>Component Responsibilities:</strong> Order Service creates <code>PENDING</code> order + outbox event atomically. Inventory Service reserves stock and emits <code>StockReserved</code>/<code>StockFailed</code>. Payment Service charges card and emits <code>PaymentSucceeded</code>/<code>PaymentFailed</code>. Order Saga Orchestrator drives state transitions and triggers compensations (release stock if payment fails).</li>
-        <li><strong>Topic &amp; Partitioning Strategy:</strong> Topics: <code>orders.events</code>, <code>inventory.commands</code>, <code>inventory.events</code>, <code>payments.commands</code>, <code>payments.events</code>, plus <code>*.dlq</code>. <strong>Partition Key:</strong> <code>order_id</code> across order/payment flows (guarantees all lifecycle transitions for one order are strictly sequential!). 24–48 partitions, <code>RF=3</code>, <code>min.insync.replicas=2</code>.</li>
+        <li><strong>Topic &amp; Partitioning Strategy:</strong> Topics: <code>orders.events</code>, <code>inventory.commands</code>, <code>inventory.events</code>, <code>payments.commands</code>, <code>payments.events</code>, plus <code>*.dlq</code>. <strong>Partition Key:</strong> <code>order_id</code> guarantees per-partition ordering <em>within each individual topic</em>—it does <strong>not</strong> guarantee ordering across multiple topics (<code>orders.events</code> and <code>payments.events</code> are separate partition logs). Cross-topic workflow ordering is enforced by the Order Saga Orchestrator's explicit state machine, correlation IDs, and monotonic sequence/version checks. 24–48 partitions, <code>RF=3</code>, <code>min.insync.replicas=2</code>.</li>
         <li><strong>Consumer Group Design:</strong> Separate groups per bounded context: <code>inventory-reservation-cg</code>, <code>payment-execution-cg</code>, <code>order-saga-cg</code>, <code>order-read-projection-cg</code>, <code>analytics-cg</code>. Manual commits after DB TX + Cooperative Sticky rebalancing.</li>
         <li><strong>Reliability &amp; Failure Handling:</strong> Outbox + CDC prevents DB/Kafka dual-write divergence. <code>acks=all</code> + idempotent producers. Consumers store <code>event_id</code> in local <code>processed_events</code> table inside the domain DB transaction. Transient gateway errors use tiered retry topics + DLQ.</li>
         <li><strong>Scaling Considerations:</strong> Flash sales spike checkout writes 10x—Kafka buffers events while Inventory/Payment scale horizontally up to partition count (48 pods). CQRS read store isolates "My Orders" read traffic from OLTP Postgres.</li>

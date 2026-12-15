@@ -40,7 +40,7 @@
           <header class="chapter-header">
             <div class="chapter-meta-row">
               <span class="chapter-kicker">B. Producers, Consumers & Reliability &bull; Chapter 07</span>
-              <span class="reading-time-pill">~4 min read</span>
+              <span class="reading-time-pill">~7 min read</span>
             </div>
             <h1>Message Delivery Semantics</h1>
             <p class="chapter-lead">At-most-once, at-least-once, Kafka Transactions (EOS), LSO, and external DB idempotency.</p>
@@ -85,13 +85,13 @@
         </tr>
         <tr>
           <td><strong>At-Least-Once</strong><br><em>(Industry Default)</em></td>
-          <td>Zero message loss, but duplicates can occur on failures/retries.</td>
-          <td>Producer uses <code>acks=all</code> + retries; consumer persists business state first and commits offset <em>after</em> processing. Crash before commit = re-delivery.</td>
+          <td>Aims to prevent message loss via acknowledgements and retries, though duplicates can occur. Durability still depends on replication (<code>RF</code>, <code>min.insync.replicas</code>), leader election policy, storage health, and consumer offset handling.</td>
+          <td>Producer delivery uses <code>acks=all</code> + retries; consumer processing persists business state first and commits offsets <em>after</em> processing (producer delivery and consumer processing are separate concerns).</td>
           <td>Almost all business microservices (paired with idempotent consumers).</td>
         </tr>
         <tr>
           <td><strong>Exactly-Once (EOS)</strong></td>
-          <td>Each record impacts state logically once—no loss, no duplicate effect.</td>
+          <td>Each record impacts state logically once inside a transactional Kafka-to-Kafka workflow (no loss, no duplicate effect within Kafka; arbitrary external DB/API side effects still require Outbox/idempotency).</td>
           <td>Inside Kafka: Idempotent + Transactional Producer + <code>read_committed</code> Consumer. Across external DBs: At-least-once + Consumer Idempotency / Outbox.</td>
           <td>Kafka Streams aggregations, financial ledgers, order/payment state machines.</td>
         </tr>

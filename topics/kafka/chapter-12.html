@@ -40,10 +40,10 @@
           <header class="chapter-header">
             <div class="chapter-meta-row">
               <span class="chapter-kicker">D. System Design & Interviews &bull; Chapter 12</span>
-              <span class="reading-time-pill">~25 min read</span>
+              <span class="reading-time-pill">~35 min Q&amp;A study</span>
             </div>
             <h1>Kafka Interview Questions and Answers</h1>
-            <p class="chapter-lead">56 curated Fundamental, Intermediate, and Advanced interview Q&amp;As with concise senior answers.</p>
+            <p class="chapter-lead">68 curated Fundamental, Intermediate, and Advanced interview Q&amp;As with concise senior answers.</p>
             <div class="chapter-toolbar">
               <button type="button" class="btn-complete" data-ch="ch12">Mark Completed</button><button type="button" class="btn-bookmark" data-bm-key="kafka/ch12" data-bm-title="Kafka Interview Questions and Answers" data-bm-meta="Apache Kafka" data-bm-url="topics/kafka/chapter-12.html">&#9734; Bookmark</button><button type="button" class="btn-header" id="revisionBtn" title="Hide deep dives and show key takeaways">Key Takeaways Only</button>
             </div>
@@ -60,10 +60,10 @@
   </p>
 
   <div class="qa-filter-bar">
-    <button class="btn-header active" data-qa-filter="all">All (56)</button>
+    <button class="btn-header active" data-qa-filter="all">All (68)</button>
     <button class="btn-header" data-qa-filter="fund">Fundamental (15)</button>
-    <button class="btn-header" data-qa-filter="inter">Intermediate (18)</button>
-    <button class="btn-header" data-qa-filter="adv">Advanced / Senior (23)</button>
+    <button class="btn-header" data-qa-filter="inter">Intermediate (19)</button>
+    <button class="btn-header" data-qa-filter="adv">Advanced / Senior (34)</button>
     <span style="flex:1"></span>
     <button class="btn-header" id="expandAllQa">Expand All</button>
     <button class="btn-header" id="collapseAllQa">Collapse All</button>
@@ -517,7 +517,7 @@
     </summary>
     <div class="collapsible-body">
       <p><strong>Interview-Ready Answer:</strong> Without idempotence, retrying creates a duplicate; with enable.idempotence=true, the broker recognizes the (PID, Partition, Seq) and ACKs without writing a duplicate.</p>
-      <p class="deep-detail"><strong>Deep Dive:</strong> Because of network ambiguity, the producer cannot tell a dropped request from a dropped ACK. The broker tracks the last 5 batches (sequence numbers) per PID and partition. A retry with an already-committed sequence number is recognized and ACKs cleanly without duplicating. Caveat: idle PID state expires on the broker after <code>transactional.id.expiration.ms</code> (default 7 days), after which stale sequence retries fail with <code>UnknownProducerIdException</code> / <code>OutOfOrderSequenceException</code> (fatal on transactional producers).</p>
+      <p class="deep-detail"><strong>Deep Dive:</strong> Because of network ambiguity, the producer cannot tell a dropped request from a dropped ACK. The broker tracks the last 5 batches (sequence numbers) per PID and partition. A retry with an already-committed sequence number is recognized and ACKs cleanly without duplicating. Caveat: partition leaders expire idle PID metadata after <code>producer.id.expiration.ms</code> (default 7 days), while the Transaction Coordinator expires idle <code>transactional.id</code> state after <code>transactional.id.expiration.ms</code> (default 7 days). Stale sequence retries afterward fail with <code>UnknownProducerIdException</code> / <code>InvalidPidMappingException</code> / <code>OutOfOrderSequenceException</code> (fatal on transactional producers).</p>
       <p class="deep-detail" style="color:var(--text-muted);font-size:13.5px;margin-bottom:0;"><strong>Likely Follow-Up:</strong> What happens if the producer pod crashes and restarts before retrying? (Answer: New PID is assigned, so application-level deduplication/Outbox is still needed.)</p>
     </div>
   </details>
@@ -677,13 +677,145 @@
   </details>
   <details class="collapsible qa-item" data-level="adv" id="qa-56">
     <summary>
-      <span>Q56. What are Eligible Leader Replicas (KIP-966) and Share Groups (KIP-932) in Kafka 4.0?</span>
+      <span>Q56. What are Eligible Leader Replicas (KIP-966) and Share Groups (KIP-932) in Kafka 4.x?</span>
       <span class="badge badge-adv">Advanced</span>
     </summary>
     <div class="collapsible-body">
-      <p><strong>Interview-Ready Answer:</strong> KIP-966 (ELR, preview in 4.0) prevents "Last Replica Standing" data loss during clean elections, while KIP-932 (Share Groups, early access in 4.0) adds queue-style per-record ACKs across multiple consumers per partition.</p>
-      <p class="deep-detail"><strong>Deep Dive:</strong> ELR extends KRaft leader metadata to remember non-ISR replicas that still hold all records up to the frozen High Watermark, enabling safe clean recovery if the sole remaining ISR leader dies. Separately, Share Groups break Kafka's classic 1-partition-to-1-consumer rule for non-ordered job queues via per-record ACCEPT/RELEASE/REJECT acknowledgements and delivery-attempt tracking.</p>
+      <p><strong>Interview-Ready Answer:</strong> KIP-966 (ELR, preview in 4.0) prevents "Last Replica Standing" data loss during clean elections, while KIP-932 (Share Groups, Early Access in 4.0, Production-Ready in Kafka 4.2) adds queue-style per-record ACKs across multiple consumers per partition.</p>
+      <p class="deep-detail"><strong>Deep Dive:</strong> ELR extends KRaft leader metadata to remember non-ISR replicas that still hold all records up to the frozen High Watermark, enabling safe clean recovery if the sole remaining ISR leader dies. Separately, Share Groups use <code>KafkaShareConsumer</code> and broker-managed record locks (<code>share.record.lock.duration.ms</code>) with per-record <code>ACCEPT</code>/<code>RELEASE</code>/<code>REJECT</code>/<code>RENEW</code> acknowledgements to let multiple workers share a partition concurrently.</p>
       <p class="deep-detail" style="color:var(--text-muted);font-size:13.5px;margin-bottom:0;"><strong>Likely Follow-Up:</strong> When would you still stick with standard Consumer Groups over Share Groups? (Answer: Whenever strict per-partition/per-key ordering or consumer-controlled offset replay is required.)</p>
+    </div>
+  </details>
+  <details class="collapsible qa-item" data-level="adv" id="qa-57">
+    <summary>
+      <span>Q57. What happens when you increase partition count on an existing topic?</span>
+      <span class="badge badge-adv">Advanced</span>
+    </summary>
+    <div class="collapsible-body">
+      <p><strong>Interview-Ready Answer:</strong> New writes immediately distribute across all N+K partitions, changing <code>murmur2(key) % N</code> routing, while historical records remain untouched in the original N partitions—temporarily breaking per-key ordering.</p>
+      <p class="deep-detail"><strong>Deep Dive:</strong> Kafka does not re-shuffle existing log segments when partitions are added. During the overlap window, a consumer reading old partitions sees older events for <code>order_id=123</code> concurrently with a second consumer reading newly hashed events for <code>order_id=123</code> on a newly created partition. Also, consumer groups trigger a rebalance to assign the new partitions, and partition count can never be decreased in place.</p>
+      <p class="deep-detail" style="color:var(--text-muted);font-size:13.5px;margin-bottom:0;"><strong>Likely Follow-Up:</strong> How do you scale partitions safely on an order-sensitive topic? (Drain/cutover to a new versioned topic, or use explicit entity sequence versions.)</p>
+    </div>
+  </details>
+  <details class="collapsible qa-item" data-level="adv" id="qa-58">
+    <summary>
+      <span>Q58. How would you redistribute partitions after adding new brokers to a cluster?</span>
+      <span class="badge badge-adv">Advanced</span>
+    </summary>
+    <div class="collapsible-body">
+      <p><strong>Interview-Ready Answer:</strong> Adding brokers does not auto-migrate existing partitions; you run throttled partition reassignment (via <code>kafka-reassign-partitions.sh</code> or Cruise Control) to move replicas and balance leaders.</p>
+      <p class="deep-detail"><strong>Deep Dive:</strong> Reassignment generates a new replica placement plan across racks/AZs, copies segments onto the new brokers as followers, waits for ISR sync, switches preferred leaders, and removes old replicas. Always set <code>leader.replication.throttled.rate</code> and <code>follower.replication.throttled.rate</code> so backfill traffic does not saturate NICs or disk I/O for live producers and consumers—and clear the throttle once complete.</p>
+      <p class="deep-detail" style="color:var(--text-muted);font-size:13.5px;margin-bottom:0;"><strong>Likely Follow-Up:</strong> Why should you balance partition leaders as well as replica disk usage? (Because all reads/writes hit leaders by default, so leader skew causes CPU/NIC hotspots.)</p>
+    </div>
+  </details>
+  <details class="collapsible qa-item" data-level="adv" id="qa-59">
+    <summary>
+      <span>Q59. Can two consumers process records from the same partition concurrently?</span>
+      <span class="badge badge-adv">Advanced</span>
+    </summary>
+    <div class="collapsible-body">
+      <p><strong>Interview-Ready Answer:</strong> Not in a standard Kafka Consumer Group (1 partition &rarr; at most 1 consumer per group), unless you use Share Groups (KIP-932, GA in Kafka 4.2) or decouple processing inside one consumer via an in-memory worker pool.</p>
+      <p class="deep-detail"><strong>Deep Dive:</strong> Standard consumer groups enforce single-owner partition assignment to preserve per-partition ordering and contiguous offset commits. If an application needs higher per-partition concurrency for slow I/O, it can either: (1) use Kafka 4.2+ <strong>Share Groups</strong> (<code>KafkaShareConsumer</code> with per-record locks/ACKs when ordering isn't required), or (2) use a single partition consumer that dispatches keyed tasks to worker threads and tracks completed offset ranges before committing (e.g., Parallel Consumer pattern).</p>
+      <p class="deep-detail" style="color:var(--text-muted);font-size:13.5px;margin-bottom:0;"><strong>Likely Follow-Up:</strong> What happens if a worker pool commits offset 105 before offset 102 finishes and then crashes? (Offset 102 is silently lost—you must commit only the lowest contiguous completed watermark.)</p>
+    </div>
+  </details>
+  <details class="collapsible qa-item" data-level="inter" id="qa-60">
+    <summary>
+      <span>Q60. What is the difference between current consumer position and committed offset?</span>
+      <span class="badge badge-inter">Intermediate</span>
+    </summary>
+    <div class="collapsible-body">
+      <p><strong>Interview-Ready Answer:</strong> Current position is the consumer's in-memory next offset to fetch/read, whereas the committed offset is the durable checkpoint persisted in <code>__consumer_offsets</code> used after crashes or rebalances.</p>
+      <p class="deep-detail"><strong>Deep Dive:</strong> If a consumer fetches and processes offsets 100–120 (advancing its in-memory position to 121) but crashes before committing offset 121, a replacement consumer starts from the last committed offset (100), reprocessing 100–120. Conversely, committing before processing advances the committed offset ahead of actual completed work, risking data loss on crash.</p>
+      <p class="deep-detail" style="color:var(--text-muted);font-size:13.5px;margin-bottom:0;"><strong>Likely Follow-Up:</strong> Which method inspects both? (<code>position(TopicPartition)</code> vs. <code>committed(Set&lt;TopicPartition&gt;)</code> on <code>KafkaConsumer</code>.)</p>
+    </div>
+  </details>
+  <details class="collapsible qa-item" data-level="adv" id="qa-61">
+    <summary>
+      <span>Q61. How would you safely replay events without duplicating business operations?</span>
+      <span class="badge badge-adv">Advanced</span>
+    </summary>
+    <div class="collapsible-body">
+      <p><strong>Interview-Ready Answer:</strong> Stop the target consumer group, reset offsets to the target timestamp/offset, and rely on idempotent consumers (DB unique constraints / deduplication tables + version guards) plus isolating side-effecting consumers.</p>
+      <p class="deep-detail"><strong>Deep Dive:</strong> Before running <code>kafka-consumer-groups.sh --reset-offsets --to-datetime ...</code>, audit all downstream side effects: DB writes should be guarded by a unique <code>event_id</code> table or monotonic <code>sequence_version</code> check, and external side effects (emails, payment webhooks, PSP calls) must be disabled, filtered by replay headers, or protected by deterministic idempotency keys. If replaying an ECST topic, verify consumers don't trigger upstream callback storms.</p>
+      <p class="deep-detail" style="color:var(--text-muted);font-size:13.5px;margin-bottom:0;"><strong>Likely Follow-Up:</strong> How do you replay only a single corrupted time window without re-running everything up to now? (Use a temporary replay consumer group or stop at a target end offset.)</p>
+    </div>
+  </details>
+  <details class="collapsible qa-item" data-level="adv" id="qa-62">
+    <summary>
+      <span>Q62. How would you handle a consumer that is stuck processing one message?</span>
+      <span class="badge badge-adv">Advanced</span>
+    </summary>
+    <div class="collapsible-body">
+      <p><strong>Interview-Ready Answer:</strong> Bounded retries + non-blocking Retry Topic or Dead Letter Queue (DLQ) for poison pills, paired with tight external call timeouts below <code>max.poll.interval.ms</code> so the consumer isn't evicted in an endless rebalance loop.</p>
+      <p class="deep-detail"><strong>Deep Dive:</strong> If one unprocessable message causes an infinite crash/retry loop, the consumer never commits its offset and stalls the entire partition; if a slow downstream HTTP call exceeds <code>max.poll.interval.ms</code>, the Group Coordinator evicts the consumer and hands the same stuck message to another pod—creating a cluster-wide poison-pill rebalance storm. Fix by enforcing strict HTTP/DB timeouts, routing transient errors to delayed retry topics, routing permanent failures to a DLQ with stack-trace headers, and committing the offset.</p>
+      <p class="deep-detail" style="color:var(--text-muted);font-size:13.5px;margin-bottom:0;"><strong>Likely Follow-Up:</strong> What if strict per-key ordering prevents skipping to a retry topic? (Call <code>pause()</code> on that partition with exponential backoff—blocking only that partition—or track a blocked-key table.)</p>
+    </div>
+  </details>
+  <details class="collapsible qa-item" data-level="adv" id="qa-63">
+    <summary>
+      <span>Q63. How would you design multi-tenant Kafka infrastructure?</span>
+      <span class="badge badge-adv">Advanced</span>
+    </summary>
+    <div class="collapsible-body">
+      <p><strong>Interview-Ready Answer:</strong> Combine TLS encryption, mTLS/SASL authentication, namespace-prefixed ACLs, client byte-rate/CPU quotas, partition governance, and dedicated clusters or topics for high-risk "whale" workloads.</p>
+      <p class="deep-detail"><strong>Deep Dive:</strong> Multi-tenancy fails when one noisy team floods broker NICs, fills disks, or creates thousands of tiny partitions. Enforce: (1) strict ACL isolation on topic prefixes and <code>group.id</code>, (2) broker client quotas (<code>producer_byte_rate</code>, <code>consumer_byte_rate</code>, <code>request_percentage</code>) to throttle noisy tenants without starving others, (3) GitOps/self-service topic provisioning capping partitions and retention, and (4) physical cluster isolation for Tier-0 financial/PCI workloads vs. best-effort analytics.</p>
+      <p class="deep-detail" style="color:var(--text-muted);font-size:13.5px;margin-bottom:0;"><strong>Likely Follow-Up:</strong> Why aren't quotas alone enough if one tenant holds uncompacted data forever? (Quotas throttle rate, not disk footprint—pair them with topic-level <code>retention.bytes</code> and storage alerts.)</p>
+    </div>
+  </details>
+  <details class="collapsible qa-item" data-level="adv" id="qa-64">
+    <summary>
+      <span>Q64. How do you estimate the disk capacity required for a Kafka cluster?</span>
+      <span class="badge badge-adv">Advanced</span>
+    </summary>
+    <div class="collapsible-body">
+      <p><strong>Interview-Ready Answer:</strong> Multiply compressed daily write volume by retention days and Replication Factor, then add 25–30% headroom for segment indexes, compaction spikes, and filesystem safety.</p>
+      <p class="deep-detail"><strong>Deep Dive:</strong> Formula: <code>Disk = (Msg/sec &times; Avg Size / Compression Ratio) &times; 86,400 &times; Retention Days &times; RF &times; 1.3</code>. Always account for worst-case traffic spikes (e.g., 3x flash sale) and avoid letting broker disks cross ~75–80% utilization—full disks crash brokers immediately. For 30–365 day retention, offload older closed segments with Tiered Storage (KIP-405) rather than over-buying broker NVMe.</p>
+      <p class="deep-detail" style="color:var(--text-muted);font-size:13.5px;margin-bottom:0;"><strong>Likely Follow-Up:</strong> Which breaks first on high-fan-out topics—disk or network? (Usually NIC egress: 100 MB/s write &times; 10 consumer groups = 1 GB/s read egress plus 200 MB/s replication!)</p>
+    </div>
+  </details>
+  <details class="collapsible qa-item" data-level="adv" id="qa-65">
+    <summary>
+      <span>Q65. What happens if an open Kafka transaction takes too long?</span>
+      <span class="badge badge-adv">Advanced</span>
+    </summary>
+    <div class="collapsible-body">
+      <p><strong>Interview-Ready Answer:</strong> It stalls all <code>read_committed</code> consumers on affected partitions at the Last Stable Offset (LSO) until it completes or hits <code>transaction.timeout.ms</code> and is aborted by the Transaction Coordinator.</p>
+      <p class="deep-detail"><strong>Deep Dive:</strong> Because <code>read_committed</code> consumers preserve offset ordering and cannot skip past an undecided transaction, one hanging transaction blocks visibility of even later committed transactions on that partition! Once <code>transaction.timeout.ms</code> (default 60s) expires, the coordinator bumps the producer epoch and writes an <code>ABORT</code> marker—unblocking LSO—while the stalled producer receives <code>ProducerFencedException</code> if it later tries to commit.</p>
+      <p class="deep-detail" style="color:var(--text-muted);font-size:13.5px;margin-bottom:0;"><strong>Likely Follow-Up:</strong> Does an open transaction block <code>read_uncommitted</code> consumers? (No—they read up to High Watermark regardless of LSO, including uncommitted/aborted records.)</p>
+    </div>
+  </details>
+  <details class="collapsible qa-item" data-level="adv" id="qa-66">
+    <summary>
+      <span>Q66. What is the difference between Classic Consumer Groups and KIP-848?</span>
+      <span class="badge badge-adv">Advanced</span>
+    </summary>
+    <div class="collapsible-body">
+      <p><strong>Interview-Ready Answer:</strong> Classic groups rely on client-side assignment via global <code>JoinGroup</code>/<code>SyncGroup</code> synchronization barriers, whereas KIP-848 moves assignment onto the Group Coordinator broker using asynchronous heartbeat reconciliation.</p>
+      <p class="deep-detail"><strong>Deep Dive:</strong> Under the classic protocol (including Cooperative Sticky), one elected client acts as Group Leader and all members synchronize in rounds—making large-group rebalances slow and fragile if a single client stalls. Under KIP-848 (GA in Kafka 4.0, enabled via <code>group.protocol=consumer</code> while <code>classic</code> remains default for rolling compatibility), the broker continuously computes target assignments and sends incremental partition deltas per heartbeat with no global stop-the-world barrier.</p>
+      <p class="deep-detail" style="color:var(--text-muted);font-size:13.5px;margin-bottom:0;"><strong>Likely Follow-Up:</strong> Can classic and KIP-848 clients migrate without downtime? (Yes—brokers support online rolling protocol upgrades within the same group.)</p>
+    </div>
+  </details>
+  <details class="collapsible qa-item" data-level="adv" id="qa-67">
+    <summary>
+      <span>Q67. When would you use Share Groups instead of regular Consumer Groups?</span>
+      <span class="badge badge-adv">Advanced</span>
+    </summary>
+    <div class="collapsible-body">
+      <p><strong>Interview-Ready Answer:</strong> Use Share Groups (KIP-932, GA in Kafka 4.2) for unordered work-queue jobs where slow per-item processing requires scaling workers beyond partition count and per-record ACKs; use regular Consumer Groups whenever ordering or offset replay is needed.</p>
+      <p class="deep-detail"><strong>Deep Dive:</strong> Regular consumer groups tie concurrency to partition count and track a single contiguous offset per partition. Share Groups (<code>KafkaShareConsumer</code>) let multiple consumers pull from the same partition concurrently under broker-managed record locks (<code>share.record.lock.duration.ms</code>) and explicitly <code>ACCEPT</code>, <code>RELEASE</code>, <code>REJECT</code>, or <code>RENEW</code> individual records—ideal for video transcoding, LLM batch jobs, or webhook delivery, but unsuitable for ordered state machines or event replay.</p>
+      <p class="deep-detail" style="color:var(--text-muted);font-size:13.5px;margin-bottom:0;"><strong>Likely Follow-Up:</strong> What happens if a Share Group worker crashes mid-job? (Its record lock expires after <code>share.record.lock.duration.ms</code>, and the broker redelivers that specific record to another worker.)</p>
+    </div>
+  </details>
+  <details class="collapsible qa-item" data-level="adv" id="qa-68">
+    <summary>
+      <span>Q68. How would you migrate a production system from RabbitMQ to Kafka?</span>
+      <span class="badge badge-adv">Advanced</span>
+    </summary>
+    <div class="collapsible-body">
+      <p><strong>Interview-Ready Answer:</strong> Never treat Kafka as a drop-in broker swap—redesign push routing and per-message ACKs into key-partitioned topics + DLQs, then run a phased dual-publish / shadow-consumer migration with parity checks before cutting over.</p>
+      <p class="deep-detail"><strong>Deep Dive:</strong> Step 1: Map RabbitMQ exchanges/routing keys to Kafka topics and entity partition keys, and replace per-message NACK/TTL delays with Retry Topics + DLQ (or Share Groups if unordered queue semantics are strictly needed). Step 2: Deploy a bridge or Outbox publishing to both RabbitMQ and Kafka (or Kafka Connect RabbitMQ Source). Step 3: Run shadow Kafka consumers writing to shadow tables/logs to validate throughput, ordering, and idempotency. Step 4: Cut over consumers group-by-group, verify zero lag/errors, and decommission RabbitMQ producers.</p>
+      <p class="deep-detail" style="color:var(--text-muted);font-size:13.5px;margin-bottom:0;"><strong>Likely Follow-Up:</strong> Which RabbitMQ features do NOT translate 1:1 to classic Kafka? (Message priorities, arbitrary per-message TTLs, and complex wildcard exchange routing.)</p>
     </div>
   </details>
 

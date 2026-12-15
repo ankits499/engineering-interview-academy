@@ -40,7 +40,7 @@
           <header class="chapter-header">
             <div class="chapter-meta-row">
               <span class="chapter-kicker">B. Producers, Consumers & Reliability &bull; Chapter 06</span>
-              <span class="reading-time-pill">~5 min read</span>
+              <span class="reading-time-pill">~8 min read</span>
             </div>
             <h1>Replication and Fault Tolerance</h1>
             <p class="chapter-lead">Leader/follower replication, ISR, High Watermark, min.insync.replicas, KIP-966 ELR, and failover.</p>
@@ -65,14 +65,20 @@
       <li><strong>Follower Replicas:</strong> Passively pull records from the Leader in order, mimicking a standard consumer, and append them to their local logs.</li>
     </ul>
 
-    <h3 id="ch6-isr">In-Sync Replicas (ISR) &amp; Out-of-Sync Replicas</h3>
+    <h3 id="ch6-isr">In-Sync Replicas (ISR) &amp; Replication Visibility (LEO, HW, LSO)</h3>
     <p>
-      The <strong>ISR</strong> is the subset of replicas (including the Leader) that are currently alive and caught up with the Leader's log within <code>replica.lag.time.max.ms</code> (default 30 seconds).
+      The <strong>ISR</strong> is the subset of replicas (including the Leader) that the Leader considers alive and sufficiently caught up within <code>replica.lag.time.max.ms</code> (default 30 seconds in Apache Kafka, configurable per broker).
     </p>
     <ul>
-      <li>If a follower crashes, freezes in GC, or falls behind by more than 30 seconds without fetching up to the leader's latest offset, the Leader shrinks the ISR and marks that follower <strong>Out-of-Sync</strong>.</li>
-      <li>Once the follower recovers and catches up to the Leader's Log End Offset (LEO), it rejoins the ISR automatically.</li>
-      <li><strong>High Watermark (HW):</strong> The minimum LEO across all replicas in the ISR. Consumers are only allowed to read up to the High Watermark, ensuring they never observe an un-replicated message that could vanish during failover.</li>
+      <li><strong>Active Fetching vs. Lag Timeout:</strong> <code>replica.lag.time.max.ms</code> is not a fixed offset-lag cap—a follower actively fetching during a sudden producer burst can temporarily lag in offsets and stay in the ISR, whereas a follower that stops fetching (crash, network partition, long GC pause) or fails to catch up to the leader's LEO for longer than <code>replica.lag.time.max.ms</code> is dropped from the ISR and marked <strong>Out-of-Sync</strong>.</li>
+      <li><strong>Rejoining ISR:</strong> A recovered follower must resume fetching and catch all the way up to the Leader's current log end before the Leader admits it back into the ISR.</li>
+      <li><strong>LEO vs. High Watermark (HW) vs. LSO:</strong>
+        <ul>
+          <li><strong>LEO (Log End Offset):</strong> The offset of the next record to be appended on a replica.</li>
+          <li><strong>High Watermark (HW):</strong> The replication visibility boundary—the leader advances HW based on replication progress across the ISR. Standard (<code>read_uncommitted</code>) consumers cannot read beyond HW, preventing them from observing un-replicated writes that could vanish on failover.</li>
+          <li><strong>LSO (Last Stable Offset):</strong> Used for transactional topics—the lowest offset of any open (uncommitted/unaborted) transaction. Consumers with <code>isolation.level=read_committed</code> read only up to <code>min(HW, LSO)</code> so uncommitted transactional records remain invisible until committed or aborted.</li>
+        </ul>
+      </li>
     </ul>
   </div>
 

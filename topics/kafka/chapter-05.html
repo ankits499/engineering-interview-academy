@@ -40,7 +40,7 @@
           <header class="chapter-header">
             <div class="chapter-meta-row">
               <span class="chapter-kicker">B. Producers, Consumers & Reliability &bull; Chapter 05</span>
-              <span class="reading-time-pill">~5 min read</span>
+              <span class="reading-time-pill">~9 min read</span>
             </div>
             <h1>Consumers and Consumer Groups</h1>
             <p class="chapter-lead">Pull model, group scaling rules, Eager vs Cooperative Sticky vs KIP-848, Share Groups, and lag.</p>
@@ -76,7 +76,7 @@
       A <strong>Consumer Group</strong> combines two messaging models in one mechanism:
     </p>
     <ul>
-      <li><strong>Queue / Load Balancing (within one group):</strong> Each partition is owned by <em>exactly one</em> consumer in the group. Add consumers to scale processing—up to the number of partitions.</li>
+      <li><strong>Queue / Load Balancing (standard Consumer Groups):</strong> In a standard consumer group, each partition is owned by <em>at most one</em> consumer in the group at a time. Add consumers to scale processing—up to the number of partitions. (To let multiple consumers process the same partition concurrently with per-record ACKs, use <strong>Share Groups / KIP-932</strong> below.)</li>
       <li><strong>Pub/Sub Broadcast (across groups):</strong> Two different groups (e.g., <code>billing-service</code> and <code>analytics-service</code>) maintain completely separate offsets and both receive every message.</li>
       <li><strong>What happens when consumers outnumber partitions?</strong> If a topic has 3 partitions and your group has 4 consumers, 3 consumers get 1 partition each and <strong>the 4th consumer sits completely idle</strong> (acting only as a hot standby). Kafka never splits a single partition across two consumers in the same group because doing so would destroy per-partition ordering and offset tracking.</li>
     </ul>
@@ -139,10 +139,17 @@ sequenceDiagram
     <h3 id="ch5-strategies">Rebalance Strategies at a Conceptual Level</h3>
     <ul>
       <li><strong>Range / RoundRobin (Eager):</strong> Stop-the-world. Every consumer revokes all partitions before reassignment. Causes brief processing spikes and lag across the entire group during rolling Kubernetes deployments.</li>
-      <li><strong>Cooperative Sticky (<code>CooperativeStickyAssignor</code>):</strong> Two-phase incremental rebalance. Consumers keep processing unaffected partitions while only moving partitions are revoked and handed over, keeping existing stickiness to warm local caches.</li>
-      <li><strong>KIP-848 Next-Gen Consumer Protocol (GA in Kafka 4.0):</strong> Shifts assignment computation from the client-side Group Leader directly onto the <strong>Group Coordinator broker</strong>. Enabled on clients via <code>group.protocol=consumer</code> (while <code>classic</code> remains available for rolling upgrades), it eliminates global synchronization barriers altogether—each consumer reconciles incremental partition deltas asynchronously via heartbeats, slashing rebalance duration in large groups from seconds/minutes to milliseconds.</li>
+      <li><strong>Cooperative Sticky (<code>CooperativeStickyAssignor</code> — Classic Protocol):</strong> A two-phase incremental strategy within the <code>classic</code> consumer protocol. Consumers keep processing unaffected partitions while only moving partitions are revoked and handed over, keeping existing stickiness to warm local caches.</li>
+      <li><strong>KIP-848 Next-Gen Consumer Protocol (Separate Protocol, GA in Kafka 4.0):</strong> Not just another assignor—it replaces the client-leader <code>JoinGroup</code>/<code>SyncGroup</code> barrier with a broker-driven protocol where the <strong>Group Coordinator</strong> computes assignments directly. Clients must explicitly opt in via <code>group.protocol=consumer</code> (<code>classic</code> remains the default in Kafka 4.x clients for rolling compatibility), slashing rebalance duration in large groups to milliseconds.</li>
       <li><strong>Static Group Membership (<code>group.instance.id</code>):</strong> Gives a consumer a persistent identity so brief pod restarts (within <code>session.timeout.ms</code>) don't trigger unnecessary rebalances.</li>
-      <li><strong>Kafka 4.0 Evolution — Share Groups (KIP-932, Early Access):</strong> For traditional point-to-point work-queue workloads where multiple workers must process records from the <em>same</em> partition concurrently with per-record acknowledgements (<code>ACCEPT</code>, <code>RELEASE</code>, <code>REJECT</code>), Kafka 4.0 introduced Share Groups in early access—breaking the classic 1:1 partition-to-consumer ceiling at the cost of per-partition ordering.</li>
+      <li><strong>Share Groups (KIP-932 — Early Access in 4.0, Production-Ready in Kafka 4.2):</strong> A distinct group type using <code>KafkaShareConsumer</code> for traditional point-to-point queue workloads where multiple workers cooperatively process records from the <em>same</em> partition under broker-managed record locks (<code>share.record.lock.duration.ms</code>) and per-record acknowledgements (<code>ACCEPT</code>, <code>RELEASE</code>, <code>REJECT</code>, <code>RENEW</code>)—breaking the 1:1 partition-to-consumer ceiling at the trade-off of per-partition ordering.</li>
+    </ul>
+
+    <h3 id="ch5-offsets">Consumer Offset Management &amp; Replay Mechanics</h3>
+    <ul>
+      <li><strong>Current Position vs. Committed Offset:</strong> A consumer tracks two distinct offsets per partition—its in-memory <strong>current position</strong> (next record to fetch/return on <code>poll()</code>) and its durable <strong>committed offset</strong> persisted in <code>__consumer_offsets</code>. On crash or rebalance, a new owner resumes from the last <em>committed</em> offset, meaning any records processed between the last commit and the crash are reprocessed (duplicate processing window during rebalances).</li>
+      <li><strong><code>auto.offset.reset</code> Policies:</strong> Used only when no valid committed offset exists (new group, expired offsets, or offset deleted by retention): <code>latest</code> (skip historical data, read only new records), <code>earliest</code> (replay from earliest retained offset), or <code>none</code> (throw <code>NoOffsetForPartitionException</code> so misconfigured consumers fail loudly instead of silently skipping or replaying).</li>
+      <li><strong>Offset Expiration &amp; Replay:</strong> Committed offsets expire if a group is inactive beyond <code>offsets.retention.minutes</code> (default 7 days). For intentional incident replay, stop consumers and run <code>kafka-consumer-groups.sh --reset-offsets</code> (e.g., <code>--to-datetime</code> or <code>--to-earliest</code>)—ensuring downstream consumers remain idempotent so replayed events do not duplicate business side effects.</li>
     </ul>
 
     <h3 id="ch5-lag">Consumer Lag &amp; Scaling Beyond Partition Count</h3>

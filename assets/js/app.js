@@ -510,7 +510,7 @@
                 '</div>' +
               '</div>' +
               '<div class="chapter-list-right">' +
-                '<span>' + ch.minutes + ' min</span>' +
+                '<span>' + escapeHtml(ch.timeLabel || (ch.minutes + ' min')) + '</span>' +
                 '<span class="done-pill ' + (isDone ? 'is-done' : '') + '">' + (isDone ? 'Completed' : 'Unread') + '</span>' +
               '</div>' +
             '</a>'

@@ -5,9 +5,9 @@ window.EIA_SEARCH_INDEX = [
     "topic": "Apache Kafka",
     "chapter": "Topic Overview",
     "title": "Apache Kafka System Design Guide",
-    "excerpt": "14 chapters covering KRaft, partitions, producers, consumers, ISR, EOS transactions, storage internals, and 56 interview Q&As.",
+    "excerpt": "14 chapters covering KRaft, partitions, producers, consumers, ISR, EOS transactions, storage internals, and 68 interview Q&As.",
     "url": "topics/kafka/index.html",
-    "keywords": "kafka distributed log kraft streaming event driven"
+    "keywords": "kafka distributed log kraft streaming event driven kip-848 share groups"
   },
   {
     "type": "chapter",
@@ -16,7 +16,7 @@ window.EIA_SEARCH_INDEX = [
     "title": "Understanding Kafka",
     "excerpt": "Distributed commit log model, event streaming vs queues, and Kafka vs RabbitMQ/Redis/RPC.",
     "url": "topics/kafka/chapter-01.html",
-    "keywords": "What is Apache Kafka? 1. What is it? Apache Kafka is a distributed, replicated, append-only commit log designed for high-throughput event streaming, durable message storage, and decoupled asynchronous data pipelines. 2. Why do we need it? Modern microservices generate massive streams of orders, payments, and user clicks. Point-to-point HTTP calls break under traffic spikes, while traditional queue"
+    "keywords": "What is Apache Kafka? 1. What is it? Apache Kafka is a distributed, replicated, append-only commit log designed for high-throughput event streaming, durable message storage, and decoupled asynchronous data pipelines. 2. Why do we need it? Modern microservices generate massive streams of orders, payments, and user clicks. Point-to-point HTTP calls break under traffic spikes, while traditional queues delete messages after delivery and struggle to f"
   },
   {
     "type": "section",
@@ -52,7 +52,7 @@ window.EIA_SEARCH_INDEX = [
     "title": "Kafka Architecture and Core Components",
     "excerpt": "Brokers, topics, partitions, producers, consumers, end-to-end flow, and ZooKeeper vs KRaft.",
     "url": "topics/kafka/chapter-02.html",
-    "keywords": "Core Building Blocks Broker: A single Kafka server instance that receives messages from producers, assigns offsets, writes records to local disk segments, and serves fetch requests from consumers. Cluster: A group of brokers collaborating together (plus controllers) to store topics across multiple machines for horizontal scale and fault tolerance. Topic: A logical category or feed name to which re"
+    "keywords": "Core Building Blocks Broker: A single Kafka server instance that receives messages from producers, assigns offsets, writes records to local disk segments, and serves fetch requests from consumers. Cluster: A group of brokers collaborating together (plus controllers) to store topics across multiple machines for horizontal scale and fault tolerance. Topic: A logical category or feed name to which records are published (e.g., orders.events , payment"
   },
   {
     "type": "section",
@@ -79,7 +79,7 @@ window.EIA_SEARCH_INDEX = [
     "title": "Topics, Partitions and Ordering",
     "excerpt": "Partition scaling, key hashing, sticky partitioning, hot partitions, and sizing strategies.",
     "url": "topics/kafka/chapter-03.html",
-    "keywords": "Why Partitions Exist & How They Enable Scalability 1. What is a Partition? An ordered, immutable shard of a topic. A topic with 12 partitions splits its data across 12 separate append-only logs distributed across brokers. 2. Why do we need them? A single machine has finite disk I/O, NIC bandwidth, and storage. Without partitions, a topic couldn't grow beyond one broker, and consumers couldn't proc"
+    "keywords": "Why Partitions Exist & How They Enable Scalability 1. What is a Partition? An ordered, immutable shard of a topic. A topic with 12 partitions splits its data across 12 separate append-only logs distributed across brokers. 2. Why do we need them? A single machine has finite disk I/O, NIC bandwidth, and storage. Without partitions, a topic couldn't grow beyond one broker, and consumers couldn't process events in parallel. 3. How does scaling work? "
   },
   {
     "type": "section",
@@ -122,9 +122,18 @@ window.EIA_SEARCH_INDEX = [
     "topic": "Kafka",
     "chapter": "Ch 03",
     "title": "How to Choose the Number of Partitions",
-    "excerpt": "Use a capacity-driven formula in interviews rather than guessing: Let T = target topic throughput (MB/s or msgs/s), P = max throughput of a single partition write (produc...",
+    "excerpt": "Use a capacity-driven formula grounded in workload estimates and benchmarking rather than guessing: Let T = target topic throughput (MB/s or msgs/s), P = max throughput o...",
     "url": "topics/kafka/chapter-03.html#ch3-sizing",
-    "keywords": "Use a capacity-driven formula in interviews rather than guessing: Let T = target topic throughput (MB/s or msgs/s), P = max throughput of a single partition write (producer/broker), and C = max throughput of a single consumer instance (often the bottleneck due to DB writes or external API calls). Formula: Partitions ≥ max(T / P, T / C) , rounded up"
+    "keywords": "Use a capacity-driven formula grounded in workload estimates and benchmarking rather than guessing: Let T = target topic throughput (MB/s or msgs/s), P = max throughput of a single partition write (producer/broker), and C = max throughput of a single consumer instance (often the bottleneck due to DB writes or external API calls). Formula: Partition"
+  },
+  {
+    "type": "section",
+    "topic": "Kafka",
+    "chapter": "Ch 03",
+    "title": "Partition Reassignment & Cluster Scaling",
+    "excerpt": "Adding a new broker does NOT automatically move existing partitions: Existing topics keep their partitions on the original brokers; only newly created topics/partitions p...",
+    "url": "topics/kafka/chapter-03.html#ch3-reassignment",
+    "keywords": "Adding a new broker does NOT automatically move existing partitions: Existing topics keep their partitions on the original brokers; only newly created topics/partitions place replicas on the new broker. Partition Reassignment: To rebalance load onto new brokers, operators run partition reassignment ( kafka-reassign-partitions.sh or automated tools "
   },
   {
     "type": "chapter",
@@ -133,7 +142,7 @@ window.EIA_SEARCH_INDEX = [
     "title": "Producers and Message Publishing",
     "excerpt": "Batching, compression, acks=0/1/all, idempotent producers, PIDs, and broker failure handling.",
     "url": "topics/kafka/chapter-04.html",
-    "keywords": "Producer Internal Workflow Calling send() on a Kafka producer is asynchronous and non-blocking (unless its memory buffer is full). Inside the client: Interceptors & Serialization: Optional interceptors inspect/enrich headers; serializers convert key and value objects into byte arrays. Partitioning: The partitioner selects the target partition (via key hash or sticky partitioner). RecordAccumulator"
+    "keywords": "Producer Internal Workflow Calling send() on a Kafka producer is asynchronous and non-blocking (unless its memory buffer is full). Inside the client: Interceptors & Serialization: Optional interceptors inspect/enrich headers; serializers convert key and value objects into byte arrays. Partitioning: The partitioner selects the target partition (via key hash or sticky partitioner). RecordAccumulator (Buffering & Batching): Records aren't sent one-b"
   },
   {
     "type": "section",
@@ -187,7 +196,7 @@ window.EIA_SEARCH_INDEX = [
     "title": "Consumers and Consumer Groups",
     "excerpt": "Pull model, group scaling rules, Eager vs Cooperative Sticky vs KIP-848, Share Groups, and lag.",
     "url": "topics/kafka/chapter-05.html",
-    "keywords": "Pull-Based Consumption & How Consumers Read Unlike RabbitMQ (where brokers push messages to subscribers), Kafka consumers pull messages using a continuous poll() loop. Why Pull Beats Push at Scale: A push broker can easily flood a slow consumer (causing OOMs or forced backpressure state on brokers). With pull, each consumer pulls only as fast as it can process, naturally creating backpressure. Pul"
+    "keywords": "Pull-Based Consumption & How Consumers Read Unlike RabbitMQ (where brokers push messages to subscribers), Kafka consumers pull messages using a continuous poll() loop. Why Pull Beats Push at Scale: A push broker can easily flood a slow consumer (causing OOMs or forced backpressure state on brokers). With pull, each consumer pulls only as fast as it can process, naturally creating backpressure. Pull also lets consumers batch-fetch thousands of mes"
   },
   {
     "type": "section",
@@ -203,9 +212,9 @@ window.EIA_SEARCH_INDEX = [
     "topic": "Kafka",
     "chapter": "Ch 05",
     "title": "Consumer Groups, Partition Assignment & Scaling Rules",
-    "excerpt": "A Consumer Group combines two messaging models in one mechanism: Queue / Load Balancing (within one group): Each partition is owned by exactly one consumer in the group. ...",
+    "excerpt": "A Consumer Group combines two messaging models in one mechanism: Queue / Load Balancing (standard Consumer Groups): In a standard consumer group, each partition is owned ...",
     "url": "topics/kafka/chapter-05.html#ch5-groups",
-    "keywords": "A Consumer Group combines two messaging models in one mechanism: Queue / Load Balancing (within one group): Each partition is owned by exactly one consumer in the group. Add consumers to scale processing—up to the number of partitions. Pub/Sub Broadcast (across groups): Two different groups (e.g., billing-service and analytics-service ) maintain co"
+    "keywords": "A Consumer Group combines two messaging models in one mechanism: Queue / Load Balancing (standard Consumer Groups): In a standard consumer group, each partition is owned by at most one consumer in the group at a time. Add consumers to scale processing—up to the number of partitions. (To let multiple consumers process the same partition concurrently"
   },
   {
     "type": "section",
@@ -223,7 +232,16 @@ window.EIA_SEARCH_INDEX = [
     "title": "Rebalance Strategies at a Conceptual Level",
     "excerpt": "Range / RoundRobin (Eager): Stop-the-world. Every consumer revokes all partitions before reassignment. Causes brief processing spikes and lag across the entire group duri...",
     "url": "topics/kafka/chapter-05.html#ch5-strategies",
-    "keywords": "Range / RoundRobin (Eager): Stop-the-world. Every consumer revokes all partitions before reassignment. Causes brief processing spikes and lag across the entire group during rolling Kubernetes deployments. Cooperative Sticky ( CooperativeStickyAssignor ): Two-phase incremental rebalance. Consumers keep processing unaffected partitions while only mov"
+    "keywords": "Range / RoundRobin (Eager): Stop-the-world. Every consumer revokes all partitions before reassignment. Causes brief processing spikes and lag across the entire group during rolling Kubernetes deployments. Cooperative Sticky ( CooperativeStickyAssignor — Classic Protocol): A two-phase incremental strategy within the classic consumer protocol. Consum"
+  },
+  {
+    "type": "section",
+    "topic": "Kafka",
+    "chapter": "Ch 05",
+    "title": "Consumer Offset Management & Replay Mechanics",
+    "excerpt": "Current Position vs. Committed Offset: A consumer tracks two distinct offsets per partition—its in-memory current position (next record to fetch/return on poll() ) and it...",
+    "url": "topics/kafka/chapter-05.html#ch5-offsets",
+    "keywords": "Current Position vs. Committed Offset: A consumer tracks two distinct offsets per partition—its in-memory current position (next record to fetch/return on poll() ) and its durable committed offset persisted in __consumer_offsets . On crash or rebalance, a new owner resumes from the last committed offset, meaning any records processed between the la"
   },
   {
     "type": "section",
@@ -241,7 +259,7 @@ window.EIA_SEARCH_INDEX = [
     "title": "Replication and Fault Tolerance",
     "excerpt": "Leader/follower replication, ISR, High Watermark, min.insync.replicas, KIP-966 ELR, and failover.",
     "url": "topics/kafka/chapter-06.html",
-    "keywords": "Why Replication Exists & Leader/Follower Mechanics Hardware fails. Disks die, VMs restart, and availability zones lose connectivity. Kafka achieves fault tolerance by replicating every partition across multiple brokers (typically Replication Factor = 3 , placed across different racks or availability zones). Leader Replica: Exactly one replica per partition is the Leader. All producer writes and (b"
+    "keywords": "Why Replication Exists & Leader/Follower Mechanics Hardware fails. Disks die, VMs restart, and availability zones lose connectivity. Kafka achieves fault tolerance by replicating every partition across multiple brokers (typically Replication Factor = 3 , placed across different racks or availability zones). Leader Replica: Exactly one replica per partition is the Leader. All producer writes and (by default) consumer reads go to the Leader. (Kafka"
   },
   {
     "type": "section",
@@ -256,10 +274,10 @@ window.EIA_SEARCH_INDEX = [
     "type": "section",
     "topic": "Kafka",
     "chapter": "Ch 06",
-    "title": "In-Sync Replicas (ISR) & Out-of-Sync Replicas",
-    "excerpt": "The ISR is the subset of replicas (including the Leader) that are currently alive and caught up with the Leader's log within replica.lag.time.max.ms (default 30 seconds)....",
+    "title": "In-Sync Replicas (ISR) & Replication Visibility (LEO, HW, LSO)",
+    "excerpt": "The ISR is the subset of replicas (including the Leader) that the Leader considers alive and sufficiently caught up within replica.lag.time.max.ms (default 30 seconds in ...",
     "url": "topics/kafka/chapter-06.html#ch6-isr",
-    "keywords": "The ISR is the subset of replicas (including the Leader) that are currently alive and caught up with the Leader's log within replica.lag.time.max.ms (default 30 seconds). If a follower crashes, freezes in GC, or falls behind by more than 30 seconds without fetching up to the leader's latest offset, the Leader shrinks the ISR and marks that follower"
+    "keywords": "The ISR is the subset of replicas (including the Leader) that the Leader considers alive and sufficiently caught up within replica.lag.time.max.ms (default 30 seconds in Apache Kafka, configurable per broker). Active Fetching vs. Lag Timeout: replica.lag.time.max.ms is not a fixed offset-lag cap—a follower actively fetching during a sudden producer"
   },
   {
     "type": "section",
@@ -286,7 +304,7 @@ window.EIA_SEARCH_INDEX = [
     "title": "Message Delivery Semantics",
     "excerpt": "At-most-once, at-least-once, Kafka Transactions (EOS), LSO, and external DB idempotency.",
     "url": "topics/kafka/chapter-07.html",
-    "keywords": "Crucial Distinction: Exactly-Once Delivery vs. Exactly-Once Processing In interviews, clearly separate two things candidates often conflate: 1) Exactly-Once Delivery to Kafka (an idempotent/transactional producer ensures a record is written once into a Kafka topic without duplicates) vs. 2) Exactly-Once End-to-End Processing (a consumer reads a record, updates an external Postgres database or char"
+    "keywords": "Crucial Distinction: Exactly-Once Delivery vs. Exactly-Once Processing In interviews, clearly separate two things candidates often conflate: 1) Exactly-Once Delivery to Kafka (an idempotent/transactional producer ensures a record is written once into a Kafka topic without duplicates) vs. 2) Exactly-Once End-to-End Processing (a consumer reads a record, updates an external Postgres database or charges a credit card, and commits its offset—all with"
   },
   {
     "type": "section",
@@ -295,7 +313,7 @@ window.EIA_SEARCH_INDEX = [
     "title": "The Three Delivery Semantics",
     "excerpt": "Semantic Meaning How It Happens in Practice Use Cases At-Most-Once Zero duplicates, but messages may be lost. Producer uses acks=0 or disables retries; OR consumer commit...",
     "url": "topics/kafka/chapter-07.html#ch7-three",
-    "keywords": "Semantic Meaning How It Happens in Practice Use Cases At-Most-Once Zero duplicates, but messages may be lost. Producer uses acks=0 or disables retries; OR consumer commits offset before finishing processing (crashes mid-work). High-volume telemetry, sensor heartbeats, non-critical UI metrics. At-Least-Once (Industry Default) Zero message loss, but "
+    "keywords": "Semantic Meaning How It Happens in Practice Use Cases At-Most-Once Zero duplicates, but messages may be lost. Producer uses acks=0 or disables retries; OR consumer commits offset before finishing processing (crashes mid-work). High-volume telemetry, sensor heartbeats, non-critical UI metrics. At-Least-Once (Industry Default) Aims to prevent message"
   },
   {
     "type": "section",
@@ -322,7 +340,7 @@ window.EIA_SEARCH_INDEX = [
     "title": "Retries and Dead Letter Queues",
     "excerpt": "Transient vs poison-pill errors, non-blocking retry topics, DLQs, and ordering trade-offs.",
     "url": "topics/kafka/chapter-08.html",
-    "keywords": "Transient vs. Permanent Failures (and Poison Pills) When a consumer fails to process a record, blindly retrying forever is a classic production outage trigger. Always classify failures first: Transient Failures: Downstream database deadlock, HTTP 503 from Payment Gateway, temporary network timeout. Action: Retry with exponential backoff + jitter. Permanent Failures (Poison Messages): Corrupted JSO"
+    "keywords": "Transient vs. Permanent Failures (and Poison Pills) When a consumer fails to process a record, blindly retrying forever is a classic production outage trigger. Always classify failures first: Transient Failures: Downstream database deadlock, HTTP 503 from Payment Gateway, temporary network timeout. Action: Retry with exponential backoff + jitter. Permanent Failures (Poison Messages): Corrupted JSON, missing required field, deserialization excepti"
   },
   {
     "type": "section",
@@ -349,7 +367,7 @@ window.EIA_SEARCH_INDEX = [
     "title": "Kafka Storage Internals",
     "excerpt": "Log segments, sparse indexes, retention vs log compaction, tombstones, page cache, and sendfile().",
     "url": "topics/kafka/chapter-09.html",
-    "keywords": "Append-Only Log & Log Segments Physically, each partition is a directory on disk containing a sequence of Log Segment files (default 1 GB per segment). Only the newest segment (the Active Segment ) receives appends. Older segments are immutable and closed. Each segment consists of a .log file (actual records), a sparse .index file (maps relative offset → byte position every ~4 KB so Kafka binary-s"
+    "keywords": "Append-Only Log & Log Segments Physically, each partition is a directory on disk containing a sequence of Log Segment files (default 1 GB per segment). Only the newest segment (the Active Segment ) receives appends. Older segments are immutable and closed. Each segment consists of a .log file (actual records), a sparse .index file (maps relative offset → byte position every ~4 KB so Kafka binary-searches an index and scans linearly a tiny chunk i"
   },
   {
     "type": "section",
@@ -365,9 +383,18 @@ window.EIA_SEARCH_INDEX = [
     "topic": "Kafka",
     "chapter": "Ch 09",
     "title": "Retention Policies, Log Compaction & Tombstones",
-    "excerpt": "Delete Retention ( cleanup.policy=delete ): Removes closed segments older than retention.ms (default 7 days) OR when total partition size exceeds retention.bytes . (Activ...",
+    "excerpt": "Delete Retention ( cleanup.policy=delete ): Removes closed segments once either retention.ms (default 7 days) or retention.bytes per partition is exceeded (whichever trig...",
     "url": "topics/kafka/chapter-09.html#ch9-retention",
-    "keywords": "Delete Retention ( cleanup.policy=delete ): Removes closed segments older than retention.ms (default 7 days) OR when total partition size exceeds retention.bytes . (Active segments are never deleted until rolled.) Log Compaction ( cleanup.policy=compact ): Retains at least the latest value for every unique message key indefinitely, discarding older"
+    "keywords": "Delete Retention ( cleanup.policy=delete ): Removes closed segments once either retention.ms (default 7 days) or retention.bytes per partition is exceeded (whichever triggers first). Active segments are never deleted until rolled. Log Compaction ( cleanup.policy=compact ) & Hybrid ( compact,delete ): Retains at least the latest value for every uniq"
+  },
+  {
+    "type": "section",
+    "topic": "Kafka",
+    "chapter": "Ch 09",
+    "title": "Storage & Disk Capacity Sizing",
+    "excerpt": "Capacity Formula: Total Cluster Disk = Compressed Daily Ingress × Retention Days × Replication Factor × 1.3 (headroom) . The ~30% headroom covers segment indexes ( .index...",
+    "url": "topics/kafka/chapter-09.html#ch9-sizing",
+    "keywords": "Capacity Formula: Total Cluster Disk = Compressed Daily Ingress × Retention Days × Replication Factor × 1.3 (headroom) . The ~30% headroom covers segment indexes ( .index / .timeindex ), metadata logs, uncommitted/compaction spikes, and OS filesystem safety margin (never let broker disks exceed ~75–80%). Worked Example: 100,000 events/sec × 1 KB ra"
   },
   {
     "type": "section",
@@ -385,7 +412,7 @@ window.EIA_SEARCH_INDEX = [
     "title": "Performance, Scalability and Production Challenges",
     "excerpt": "Consumer lag, rebalance storms, hot keys, claim-check pattern, Tiered Storage (KIP-405), and metrics.",
     "url": "topics/kafka/chapter-10.html",
-    "keywords": "At Senior/Staff level, interviewers test how you diagnose and fix real production incidents—not just happy-path design. Every challenge below breaks down Cause → Identification → Fix → Trade-off . Core Production Challenges & Playbooks 1. Consumer Lag & Slow Consumers Causes: Downstream DB/API latency, under-partitioned topic capping consumer pods, synchronous single-record DB commits instead of b"
+    "keywords": "At Senior/Staff level, interviewers test how you diagnose and fix real production incidents—not just happy-path design. Every challenge below breaks down Cause → Identification → Fix → Trade-off . Core Production Challenges & Playbooks 1. Consumer Lag & Slow Consumers Causes: Downstream DB/API latency, under-partitioned topic capping consumer pods, synchronous single-record DB commits instead of batching, or frequent rebalances. Identify: Monitor"
   },
   {
     "type": "section",
@@ -395,6 +422,24 @@ window.EIA_SEARCH_INDEX = [
     "excerpt": "1. Consumer Lag & Slow Consumers Causes: Downstream DB/API latency, under-partitioned topic capping consumer pods, synchronous single-record DB commits instead of batchin...",
     "url": "topics/kafka/chapter-10.html#ch10-challenges",
     "keywords": "1. Consumer Lag & Slow Consumers Causes: Downstream DB/API latency, under-partitioned topic capping consumer pods, synchronous single-record DB commits instead of batching, or frequent rebalances. Identify: Monitor records-lag-max and consumer group offset velocity vs. producer write rate. Fix: Scale consumers up to partition count; batch DB upsert"
+  },
+  {
+    "type": "section",
+    "topic": "Kafka",
+    "chapter": "Ch 10",
+    "title": "Production Capacity Planning (Disk, Network & Partitions)",
+    "excerpt": "Partition Count Estimation: Partitions ≥ max(Target Throughput / Single-Partition Write Throughput, Target Throughput / Single-Consumer Throughput) , keeping total replic...",
+    "url": "topics/kafka/chapter-10.html#ch10-capacity",
+    "keywords": "Partition Count Estimation: Partitions ≥ max(Target Throughput / Single-Partition Write Throughput, Target Throughput / Single-Consumer Throughput) , keeping total replicas per broker bounded and balanced across racks/AZs. Disk Capacity: Compressed Daily Bytes × Retention Days × RF × 1.3 (leaves ~25–30% headroom for index files, compaction bursts, "
+  },
+  {
+    "type": "section",
+    "topic": "Kafka",
+    "chapter": "Ch 10",
+    "title": "Kafka Security & Multi-Tenant Isolation",
+    "excerpt": "Encryption in Transit (TLS/SSL): Encrypts client-to-broker and inter-broker traffic; remember the trade-off that broker-terminated TLS disables OS sendfile() zero-copy, i...",
+    "url": "topics/kafka/chapter-10.html#ch10-security",
+    "keywords": "Encryption in Transit (TLS/SSL): Encrypts client-to-broker and inter-broker traffic; remember the trade-off that broker-terminated TLS disables OS sendfile() zero-copy, increasing broker CPU usage. Authentication vs. Authorization: Authentication (Who are you?): mTLS (client certificates), SASL/SCRAM-SHA-256/512 , or SASL/OAUTHBEARER (OIDC tokens)."
   },
   {
     "type": "section",
@@ -412,7 +457,7 @@ window.EIA_SEARCH_INDEX = [
     "title": "Event-Driven Architecture and System Design",
     "excerpt": "Pub/sub vs event-carried state, Transactional Outbox + CDC, Schema Registry, and 5 blueprints.",
     "url": "topics/kafka/chapter-11.html",
-    "keywords": "Core Event-Driven Concepts Event vs. Command: A Command ( ChargeCard ) is imperative, targeted at one specific service, and expects a response/rejection. An Event ( OrderPlaced ) is an immutable fact in the past tense—the producer broadcasts what happened without caring who reacts. Event Notification vs. Event-Carried State Transfer (ECST): Event Notification: Sends a thin payload ( {order_id: 123"
+    "keywords": "Core Event-Driven Concepts Event vs. Command: A Command ( ChargeCard ) is imperative, targeted at one specific service, and expects a response/rejection. An Event ( OrderPlaced ) is an immutable fact in the past tense—the producer broadcasts what happened without caring who reacts. Event Notification vs. Event-Carried State Transfer (ECST): Event Notification: Sends a thin payload ( {order_id: 123} ). Consumers call back to the Order Service API "
   },
   {
     "type": "section",
@@ -439,7 +484,7 @@ window.EIA_SEARCH_INDEX = [
     "title": "Schema Evolution & Schema Registry",
     "excerpt": "In distributed teams, producers and consumers deploy independently. Without schema contracts, adding or renaming a JSON field silently breaks downstream pipelines. A Sche...",
     "url": "topics/kafka/chapter-11.html#ch11-schema",
-    "keywords": "In distributed teams, producers and consumers deploy independently. Without schema contracts, adding or renaming a JSON field silently breaks downstream pipelines. A Schema Registry stores versioned schemas (Avro, Protobuf, JSON Schema) separately from records—records carry only a tiny 4-byte schema ID in the header/prefix. Compatibility Mode Allow"
+    "keywords": "In distributed teams, producers and consumers deploy independently. Without schema contracts, adding or renaming a JSON field silently breaks downstream pipelines. A Schema Registry is a separate companion service (not part of Kafka's native broker record format) that stores versioned schemas (Avro, Protobuf, JSON Schema) out-of-band—client seriali"
   },
   {
     "type": "section",
@@ -455,9 +500,9 @@ window.EIA_SEARCH_INDEX = [
     "topic": "Kafka",
     "chapter": "Ch 12",
     "title": "Kafka Interview Questions and Answers",
-    "excerpt": "56 curated Fundamental, Intermediate, and Advanced interview Q&As with concise senior answers.",
+    "excerpt": "68 curated Fundamental, Intermediate, and Advanced interview Q&As with concise senior answers.",
     "url": "topics/kafka/chapter-12.html",
-    "keywords": "Filter by difficulty or expand answers to drill concise whiteboard explanations alongside senior follow-ups. All (56) Fundamental (15) Intermediate (18) Advanced / Senior (23) Expand All Collapse All Q1. What is Apache Kafka, and how does it differ from a traditional message queue? Fundamental Interview-Ready Answer: Kafka is a distributed, replicated, append-only commit log platform for event str"
+    "keywords": "Filter by difficulty or expand answers to drill concise whiteboard explanations alongside senior follow-ups. All (68) Fundamental (15) Intermediate (19) Advanced / Senior (34) Expand All Collapse All Q1. What is Apache Kafka, and how does it differ from a traditional message queue? Fundamental Interview-Ready Answer: Kafka is a distributed, replicated, append-only commit log platform for event streaming—not a destructive-read queue. Deep Dive: Tr"
   },
   {
     "type": "qa",
@@ -958,10 +1003,118 @@ window.EIA_SEARCH_INDEX = [
     "type": "qa",
     "topic": "Kafka",
     "chapter": "Ch 12",
-    "title": "Q56. What are Eligible Leader Replicas (KIP-966) and Share Groups (KIP-932) in Kafka 4.0? Advanced",
-    "excerpt": "Interview-Ready Answer: KIP-966 (ELR, preview in 4.0) prevents \"Last Replica Standing\" data loss during clean elections, while KIP-932 (Share Groups, early access in 4.0)...",
+    "title": "Q56. What are Eligible Leader Replicas (KIP-966) and Share Groups (KIP-932) in Kafka 4.x? Advanced",
+    "excerpt": "Interview-Ready Answer: KIP-966 (ELR, preview in 4.0) prevents \"Last Replica Standing\" data loss during clean elections, while KIP-932 (Share Groups, Early Access in 4.0,...",
     "url": "topics/kafka/chapter-12.html#qa-56",
-    "keywords": "Interview-Ready Answer: KIP-966 (ELR, preview in 4.0) prevents \"Last Replica Standing\" data loss during clean elections, while KIP-932 (Share Groups, early access in 4.0) adds queue-style per-record ACKs across multiple consumers per partition. Deep Dive: ELR extends KRaft leader metadata to remember non-ISR replicas t"
+    "keywords": "Interview-Ready Answer: KIP-966 (ELR, preview in 4.0) prevents \"Last Replica Standing\" data loss during clean elections, while KIP-932 (Share Groups, Early Access in 4.0, Production-Ready in Kafka 4.2) adds queue-style per-record ACKs across multiple consumers per partition. Deep Dive: ELR extends KRaft leader metadata"
+  },
+  {
+    "type": "qa",
+    "topic": "Kafka",
+    "chapter": "Ch 12",
+    "title": "Q57. What happens when you increase partition count on an existing topic? Advanced",
+    "excerpt": "Interview-Ready Answer: New writes immediately distribute across all N+K partitions, changing murmur2(key) % N routing, while historical records remain untouched in the o...",
+    "url": "topics/kafka/chapter-12.html#qa-57",
+    "keywords": "Interview-Ready Answer: New writes immediately distribute across all N+K partitions, changing murmur2(key) % N routing, while historical records remain untouched in the original N partitions—temporarily breaking per-key ordering. Deep Dive: Kafka does not re-shuffle existing log segments when partitions are added. Duri"
+  },
+  {
+    "type": "qa",
+    "topic": "Kafka",
+    "chapter": "Ch 12",
+    "title": "Q58. How would you redistribute partitions after adding new brokers to a cluster? Advanced",
+    "excerpt": "Interview-Ready Answer: Adding brokers does not auto-migrate existing partitions; you run throttled partition reassignment (via kafka-reassign-partitions.sh or Cruise Con...",
+    "url": "topics/kafka/chapter-12.html#qa-58",
+    "keywords": "Interview-Ready Answer: Adding brokers does not auto-migrate existing partitions; you run throttled partition reassignment (via kafka-reassign-partitions.sh or Cruise Control) to move replicas and balance leaders. Deep Dive: Reassignment generates a new replica placement plan across racks/AZs, copies segments onto the "
+  },
+  {
+    "type": "qa",
+    "topic": "Kafka",
+    "chapter": "Ch 12",
+    "title": "Q59. Can two consumers process records from the same partition concurrently? Advanced",
+    "excerpt": "Interview-Ready Answer: Not in a standard Kafka Consumer Group (1 partition → at most 1 consumer per group), unless you use Share Groups (KIP-932, GA in Kafka 4.2) or dec...",
+    "url": "topics/kafka/chapter-12.html#qa-59",
+    "keywords": "Interview-Ready Answer: Not in a standard Kafka Consumer Group (1 partition → at most 1 consumer per group), unless you use Share Groups (KIP-932, GA in Kafka 4.2) or decouple processing inside one consumer via an in-memory worker pool. Deep Dive: Standard consumer groups enforce single-owner partition assignment to pr"
+  },
+  {
+    "type": "qa",
+    "topic": "Kafka",
+    "chapter": "Ch 12",
+    "title": "Q60. What is the difference between current consumer position and committed offset? Intermediate",
+    "excerpt": "Interview-Ready Answer: Current position is the consumer's in-memory next offset to fetch/read, whereas the committed offset is the durable checkpoint persisted in __cons...",
+    "url": "topics/kafka/chapter-12.html#qa-60",
+    "keywords": "Interview-Ready Answer: Current position is the consumer's in-memory next offset to fetch/read, whereas the committed offset is the durable checkpoint persisted in __consumer_offsets used after crashes or rebalances. Deep Dive: If a consumer fetches and processes offsets 100–120 (advancing its in-memory position to 121"
+  },
+  {
+    "type": "qa",
+    "topic": "Kafka",
+    "chapter": "Ch 12",
+    "title": "Q61. How would you safely replay events without duplicating business operations? Advanced",
+    "excerpt": "Interview-Ready Answer: Stop the target consumer group, reset offsets to the target timestamp/offset, and rely on idempotent consumers (DB unique constraints / deduplicat...",
+    "url": "topics/kafka/chapter-12.html#qa-61",
+    "keywords": "Interview-Ready Answer: Stop the target consumer group, reset offsets to the target timestamp/offset, and rely on idempotent consumers (DB unique constraints / deduplication tables + version guards) plus isolating side-effecting consumers. Deep Dive: Before running kafka-consumer-groups.sh --reset-offsets --to-datetime"
+  },
+  {
+    "type": "qa",
+    "topic": "Kafka",
+    "chapter": "Ch 12",
+    "title": "Q62. How would you handle a consumer that is stuck processing one message? Advanced",
+    "excerpt": "Interview-Ready Answer: Bounded retries + non-blocking Retry Topic or Dead Letter Queue (DLQ) for poison pills, paired with tight external call timeouts below max.poll.in...",
+    "url": "topics/kafka/chapter-12.html#qa-62",
+    "keywords": "Interview-Ready Answer: Bounded retries + non-blocking Retry Topic or Dead Letter Queue (DLQ) for poison pills, paired with tight external call timeouts below max.poll.interval.ms so the consumer isn't evicted in an endless rebalance loop. Deep Dive: If one unprocessable message causes an infinite crash/retry loop, the"
+  },
+  {
+    "type": "qa",
+    "topic": "Kafka",
+    "chapter": "Ch 12",
+    "title": "Q63. How would you design multi-tenant Kafka infrastructure? Advanced",
+    "excerpt": "Interview-Ready Answer: Combine TLS encryption, mTLS/SASL authentication, namespace-prefixed ACLs, client byte-rate/CPU quotas, partition governance, and dedicated cluste...",
+    "url": "topics/kafka/chapter-12.html#qa-63",
+    "keywords": "Interview-Ready Answer: Combine TLS encryption, mTLS/SASL authentication, namespace-prefixed ACLs, client byte-rate/CPU quotas, partition governance, and dedicated clusters or topics for high-risk \"whale\" workloads. Deep Dive: Multi-tenancy fails when one noisy team floods broker NICs, fills disks, or creates thousands"
+  },
+  {
+    "type": "qa",
+    "topic": "Kafka",
+    "chapter": "Ch 12",
+    "title": "Q64. How do you estimate the disk capacity required for a Kafka cluster? Advanced",
+    "excerpt": "Interview-Ready Answer: Multiply compressed daily write volume by retention days and Replication Factor, then add 25–30% headroom for segment indexes, compaction spikes, ...",
+    "url": "topics/kafka/chapter-12.html#qa-64",
+    "keywords": "Interview-Ready Answer: Multiply compressed daily write volume by retention days and Replication Factor, then add 25–30% headroom for segment indexes, compaction spikes, and filesystem safety. Deep Dive: Formula: Disk = (Msg/sec × Avg Size / Compression Ratio) × 86,400 × Retention Days × RF × 1.3 . Always account for w"
+  },
+  {
+    "type": "qa",
+    "topic": "Kafka",
+    "chapter": "Ch 12",
+    "title": "Q65. What happens if an open Kafka transaction takes too long? Advanced",
+    "excerpt": "Interview-Ready Answer: It stalls all read_committed consumers on affected partitions at the Last Stable Offset (LSO) until it completes or hits transaction.timeout.ms an...",
+    "url": "topics/kafka/chapter-12.html#qa-65",
+    "keywords": "Interview-Ready Answer: It stalls all read_committed consumers on affected partitions at the Last Stable Offset (LSO) until it completes or hits transaction.timeout.ms and is aborted by the Transaction Coordinator. Deep Dive: Because read_committed consumers preserve offset ordering and cannot skip past an undecided tr"
+  },
+  {
+    "type": "qa",
+    "topic": "Kafka",
+    "chapter": "Ch 12",
+    "title": "Q66. What is the difference between Classic Consumer Groups and KIP-848? Advanced",
+    "excerpt": "Interview-Ready Answer: Classic groups rely on client-side assignment via global JoinGroup / SyncGroup synchronization barriers, whereas KIP-848 moves assignment onto the...",
+    "url": "topics/kafka/chapter-12.html#qa-66",
+    "keywords": "Interview-Ready Answer: Classic groups rely on client-side assignment via global JoinGroup / SyncGroup synchronization barriers, whereas KIP-848 moves assignment onto the Group Coordinator broker using asynchronous heartbeat reconciliation. Deep Dive: Under the classic protocol (including Cooperative Sticky), one elect"
+  },
+  {
+    "type": "qa",
+    "topic": "Kafka",
+    "chapter": "Ch 12",
+    "title": "Q67. When would you use Share Groups instead of regular Consumer Groups? Advanced",
+    "excerpt": "Interview-Ready Answer: Use Share Groups (KIP-932, GA in Kafka 4.2) for unordered work-queue jobs where slow per-item processing requires scaling workers beyond partition...",
+    "url": "topics/kafka/chapter-12.html#qa-67",
+    "keywords": "Interview-Ready Answer: Use Share Groups (KIP-932, GA in Kafka 4.2) for unordered work-queue jobs where slow per-item processing requires scaling workers beyond partition count and per-record ACKs; use regular Consumer Groups whenever ordering or offset replay is needed. Deep Dive: Regular consumer groups tie concurren"
+  },
+  {
+    "type": "qa",
+    "topic": "Kafka",
+    "chapter": "Ch 12",
+    "title": "Q68. How would you migrate a production system from RabbitMQ to Kafka? Advanced",
+    "excerpt": "Interview-Ready Answer: Never treat Kafka as a drop-in broker swap—redesign push routing and per-message ACKs into key-partitioned topics + DLQs, then run a phased dual-p...",
+    "url": "topics/kafka/chapter-12.html#qa-68",
+    "keywords": "Interview-Ready Answer: Never treat Kafka as a drop-in broker swap—redesign push routing and per-message ACKs into key-partitioned topics + DLQs, then run a phased dual-publish / shadow-consumer migration with parity checks before cutting over. Deep Dive: Step 1: Map RabbitMQ exchanges/routing keys to Kafka topics and "
   },
   {
     "type": "chapter",
@@ -970,16 +1123,16 @@ window.EIA_SEARCH_INDEX = [
     "title": "System Design Interview Scenarios",
     "excerpt": "5 full whiteboard scenarios: E-commerce Orders, Notifications, Payments, Activity Tracking, Inventory.",
     "url": "topics/kafka/chapter-13.html",
-    "keywords": "Walk through each scenario as you would on a 45-minute system design whiteboard. Expand any scenario to inspect all 11 architectural dimensions. Scenario 1: Design an Order-Processing System Using Kafka E-Commerce Functional & Non-Functional Requirements: Place orders, reserve inventory, charge payment, notify customer, update order history. Target 10k orders/sec peak (flash sales), <200 ms checko"
+    "keywords": "Walk through each scenario as you would on a 45-minute system design whiteboard. Expand any scenario to inspect all 11 architectural dimensions. (Note: Throughput, latency, and partition figures below are hypothetical design assumptions used to demonstrate capacity sizing—always derive them from workload math in your interview.) Scenario 1: Design an Order-Processing System Using Kafka E-Commerce Functional & Non-Functional Requirements (Hypothet"
   },
   {
     "type": "scenario",
     "topic": "Kafka",
     "chapter": "Ch 13",
     "title": "Scenario 1: Design an Order-Processing System Using Kafka E-Commerce",
-    "excerpt": "Functional & Non-Functional Requirements: Place orders, reserve inventory, charge payment, notify customer, update order history. Target 10k orders/sec peak (flash sales)...",
+    "excerpt": "Functional & Non-Functional Requirements (Hypothetical Sizing Assumptions): Place orders, reserve inventory, charge payment, notify customer, update order history. Target...",
     "url": "topics/kafka/chapter-13.html#sc-1",
-    "keywords": "Functional & Non-Functional Requirements: Place orders, reserve inventory, charge payment, notify customer, update order history. Target 10k orders/sec peak (flash sales), <200 ms checkout API p99, zero lost orders, eventual consistency (<2s) across downstream steps. High-Level Architecture: API Gateway → Order Service"
+    "keywords": "Functional & Non-Functional Requirements (Hypothetical Sizing Assumptions): Place orders, reserve inventory, charge payment, notify customer, update order history. Target 10k orders/sec peak (flash sales), <200 ms checkout API p99, zero lost orders, eventual consistency (<2s) across downstream steps. High-Level Archite"
   },
   {
     "type": "scenario",
@@ -1024,7 +1177,7 @@ window.EIA_SEARCH_INDEX = [
     "title": "Quick Revision and Interview Cheat Sheet",
     "excerpt": "One-page architecture summary, trade-off matrix, and 25 must-remember interview points.",
     "url": "topics/kafka/chapter-14.html",
-    "keywords": "Kafka Architecture in One Page Mental Model Summary Producers serialize, hash keys (or sticky-partition), batch, compress, and send records directly to each partition's Leader Broker . Brokers append batches sequentially to OS Page Cache / disk segments and replicate to Followers ; the KRaft Controller Quorum manages cluster metadata and leader elections natively without ZooKeeper. Once all ISR me"
+    "keywords": "Kafka Architecture in One Page Mental Model Summary Producers serialize, hash keys (or sticky-partition), batch, compress, and send records directly to each partition's Leader Broker . Brokers append batches sequentially to OS Page Cache / disk segments and replicate to Followers ; the KRaft Controller Quorum manages cluster metadata and leader elections natively without ZooKeeper. Once all ISR members copy an offset, the High Watermark advances."
   },
   {
     "type": "section",
@@ -1051,7 +1204,7 @@ window.EIA_SEARCH_INDEX = [
     "title": "Glossary of Important Kafka Terminology",
     "excerpt": "Concise definitions of core Kafka, KRaft, replication, and Kafka 4.0 terms.",
     "url": "topics/kafka/glossary.html",
-    "keywords": "Term Concise Definition Broker A single Kafka server node storing partitions and serving client produce/fetch requests. Cluster A coordinated group of brokers and controllers acting as one distributed streaming system. KRaft Kafka Raft Metadata Mode—native Raft consensus quorum replacing ZooKeeper (mandatory in Kafka 4.0). Topic Logical stream/category name to which producers write and consumers s"
+    "keywords": "Term Concise Definition Broker A single Kafka server node storing partitions and serving client produce/fetch requests. Cluster A coordinated group of brokers and controllers acting as one distributed streaming system. KRaft Kafka Raft Metadata Mode—native Raft consensus quorum replacing ZooKeeper (mandatory in Kafka 4.0). Topic Logical stream/category name to which producers write and consumers subscribe. Partition Physical, ordered, immutable a"
   },
   {
     "type": "glossary",
@@ -1139,9 +1292,9 @@ window.EIA_SEARCH_INDEX = [
     "topic": "Kafka",
     "chapter": "Glossary",
     "title": "High Watermark (HW)",
-    "excerpt": "Highest offset replicated across all ISR members; consumers only read up to HW.",
+    "excerpt": "Replication visibility boundary advanced by the leader based on ISR replication progress; standard ( read_uncommitted ) consumers cannot read beyond HW.",
     "url": "topics/kafka/glossary.html",
-    "keywords": "Highest offset replicated across all ISR members; consumers only read up to HW."
+    "keywords": "Replication visibility boundary advanced by the leader based on ISR replication progress; standard ( read_uncommitted ) consumers cannot read beyond HW."
   },
   {
     "type": "glossary",
@@ -1220,9 +1373,9 @@ window.EIA_SEARCH_INDEX = [
     "topic": "Kafka",
     "chapter": "Glossary",
     "title": "KIP-848",
-    "excerpt": "Next-generation broker-driven incremental consumer rebalance protocol (GA in Kafka 4.0).",
+    "excerpt": "Next-generation broker-driven incremental consumer rebalance protocol (GA in Kafka 4.0; enabled via group.protocol=consumer while classic remains default in 4.x clients).",
     "url": "topics/kafka/glossary.html",
-    "keywords": "Next-generation broker-driven incremental consumer rebalance protocol (GA in Kafka 4.0)."
+    "keywords": "Next-generation broker-driven incremental consumer rebalance protocol (GA in Kafka 4.0; enabled via group.protocol=consumer while classic remains default in 4.x clients)."
   },
   {
     "type": "glossary",
@@ -1238,9 +1391,9 @@ window.EIA_SEARCH_INDEX = [
     "topic": "Kafka",
     "chapter": "Glossary",
     "title": "Share Groups (KIP-932)",
-    "excerpt": "Early-access Kafka 4.0 queue-style consumer model allowing multiple consumers per partition with per-record ACKs ( ACCEPT / RELEASE / REJECT ).",
+    "excerpt": "Queue-style consumer model (Early Access in 4.0, Production-Ready in Kafka 4.2) using KafkaShareConsumer to allow multiple consumers per partition with per-record ACKs ( ACCEPT / RELEASE / REJECT / RENEW ).",
     "url": "topics/kafka/glossary.html",
-    "keywords": "Early-access Kafka 4.0 queue-style consumer model allowing multiple consumers per partition with per-record ACKs ( ACCEPT / RELEASE / REJECT )."
+    "keywords": "Queue-style consumer model (Early Access in 4.0, Production-Ready in Kafka 4.2) using KafkaShareConsumer to allow multiple consumers per partition with per-record ACKs ( ACCEPT / RELEASE / REJECT / RENEW )."
   },
   {
     "type": "glossary",
@@ -1258,6 +1411,6 @@ window.EIA_SEARCH_INDEX = [
     "title": "Self-Assessment Readiness Checklist",
     "excerpt": "Interactive 12-point whiteboard readiness tracker persisted in your browser.",
     "url": "topics/kafka/self-assessment.html",
-    "keywords": "Check off each capability only when you can explain it on a whiteboard in 2 minutes without notes. Progress saves automatically in your browser. Explain why Kafka uses an append-only log & how it differs from RabbitMQ/Redis Pub/Sub. Draw a KRaft Kafka cluster showing brokers, leaders/followers, producers, and 2 consumer groups. Explain key routing, sticky partitioning, and why increasing partition"
+    "keywords": "Check off each capability only when you can explain it on a whiteboard in 2 minutes without notes. Progress saves automatically in your browser. Explain why Kafka uses an append-only log & how it differs from RabbitMQ/Redis Pub/Sub. Draw a KRaft Kafka cluster showing brokers, leaders/followers, producers, and 2 consumer groups. Explain key routing, sticky partitioning, and why increasing partitions breaks key ordering. Compare acks=0/1/all and ex"
   }
 ];

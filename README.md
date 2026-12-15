@@ -14,9 +14,9 @@ Engineering Interview Academy organizes deep technical study guides into a clean
 2. **Topic Landing Pages (`topics/kafka/index.html`)** — Module-grouped curriculum overview with reading times, chapter completion status, and progress percentage.
 3. **Chapter Reading Pages (`topics/kafka/chapter-01.html` – `chapter-14.html`)** — Distraction-free single-chapter reading view with inline Table of Contents, collapsible deep dives/Q&As, diagrams, image lightbox zoom, Quick Revision mode, Prev/Next navigation, and mobile thumb bar.
 
-### Included Study Guide: Apache Kafka (3.x / 4.0)
+### Included Study Guide: Apache Kafka (3.x / 4.x)
 - **14 Chapters** grouped into Foundations, Producers/Consumers & Reliability, Internals & Production, and System Design & Interviews
-- **56 Interview Q&As** filterable by Fundamental, Intermediate, and Advanced levels
+- **68 Interview Q&As** filterable by Fundamental, Intermediate, and Advanced levels
 - **5 End-to-End System Design Scenarios**
 - **7 Architecture Diagrams** (`topics/kafka/images/*.jpg`) + **4 Mermaid Sequence/Flow Diagrams**
 - **Glossary** (`topics/kafka/glossary.html`) & **Interactive 12-Point Readiness Checklist** (`topics/kafka/self-assessment.html`)

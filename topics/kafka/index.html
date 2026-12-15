@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>Apache Kafka Study Guide — Engineering Interview Academy</title>
-  <meta name="description" content="14-chapter Apache Kafka 3.x/4.0 interview study guide covering KRaft, partitions, replication, EOS transactions, storage internals, and 56 senior Q&As." />
+  <meta name="description" content="14-chapter Apache Kafka 3.x/4.x interview study guide covering KRaft, partitions, replication, EOS transactions, storage internals, and 68 senior Q&As." />
   <meta name="theme-color" content="#0f172a" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -32,7 +32,7 @@
         </nav>
 
         <section class="hero-portal">
-          <span class="kicker-pill">Apache Kafka 3.x / 4.0 &bull; KRaft Architecture</span>
+          <span class="kicker-pill">Apache Kafka 3.x / 4.x &bull; KRaft Architecture</span>
           <h1>Apache Kafka System Design Guide</h1>
           <p>
             A structured, trade-off-driven engineering handbook tailored for Senior &amp; Staff Backend interviews.
@@ -42,7 +42,7 @@
           <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;">
             <a class="btn-primary" id="kafkaPrimaryCta" href="chapter-01.html">Start Chapter 1 &rarr;</a>
             <a class="btn-secondary" href="chapter-14.html">Quick Revision Cheat Sheet</a>
-            <a class="btn-secondary" href="chapter-12.html">56 Interview Q&amp;As</a>
+            <a class="btn-secondary" href="chapter-12.html">68 Interview Q&amp;As</a>
           </div>
 
           <div class="progress-track" style="height:8px;margin-top:18px;">
@@ -50,6 +50,16 @@
           </div>
 
           <div class="stats-strip" id="kafkaProgressStrip"></div>
+
+          <div class="callout insight" style="margin-top:18px;margin-bottom:0;">
+            <div class="callout-title">Version Scope Note (Kafka 3.x &rarr; 4.x)</div>
+            <p style="font-size:13.5px;">
+              <strong>3.0+:</strong> <code>acks=all</code> and <code>enable.idempotence=true</code> are defaults.
+              <strong>3.5+ &rarr; 4.0:</strong> ZooKeeper deprecated (3.5) and completely removed (4.0, KRaft only).
+              <strong>4.0:</strong> KIP-848 rebalance protocol is GA (clients opt in via <code>group.protocol=consumer</code>; <code>classic</code> remains default in 4.x clients); KIP-966 ELR in preview.
+              <strong>4.0 &rarr; 4.2+:</strong> KIP-932 Share Groups (<code>KafkaShareConsumer</code>) evolved from Early Access (4.0) to Production-Ready (4.2).
+            </p>
+          </div>
         </section>
 
         <div id="kafkaModules"></div>
