@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" data-root="../..">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Kafka Architecture and Core Components — Apache Kafka | Engineering Interview Academy</title>
+  <meta name="description" content="Brokers, topics, partitions, producers, consumers, end-to-end flow, and ZooKeeper vs KRaft." />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Interview Academy" />
+  <link rel="manifest" href="../../manifest.json" />
+  <link rel="apple-touch-icon" href="../../assets/icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="../../assets/icons/favicon-32.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>(function(){try{var s=JSON.parse(localStorage.getItem('eia_state_v1')||'{}');if(s.theme==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
+  <link rel="stylesheet" href="../../assets/css/app.css" />
+</head>
+<body data-page="chapter" data-topic="kafka" data-chapter="ch2">
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+  <div class="app-shell">
+    <nav class="sidebar" id="chapterSidebar" aria-label="Kafka chapters"></nav>
+
+    <main class="main-wrap">
+      <div class="page-container">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="../../index.html">Home</a>
+          <span>/</span>
+          <a href="../index.html">Topics</a>
+          <span>/</span>
+          <a href="index.html">Apache Kafka</a>
+          <span>/</span>
+          <span>Chapter 02</span>
+        </nav>
+
+        <article class="chapter-article" id="ch2">
+          <header class="chapter-header">
+            <div class="chapter-meta-row">
+              <span class="chapter-kicker">A. Foundations &bull; Chapter 02</span>
+              <span class="reading-time-pill">~4 min read</span>
+            </div>
+            <h1>Kafka Architecture and Core Components</h1>
+            <p class="chapter-lead">Brokers, topics, partitions, producers, consumers, end-to-end flow, and ZooKeeper vs KRaft.</p>
+            <div class="chapter-toolbar">
+              <button type="button" class="btn-complete" data-ch="ch2">Mark Completed</button><button type="button" class="btn-bookmark" data-bm-key="kafka/ch2" data-bm-title="Kafka Architecture and Core Components" data-bm-meta="Apache Kafka" data-bm-url="topics/kafka/chapter-02.html">&#9734; Bookmark</button><button type="button" class="btn-header" id="revisionBtn" title="Hide deep dives and show key takeaways">Key Takeaways Only</button>
+            </div>
+          </header>
+          <div class="revision-banner">
+            <span>Quick Revision Mode — Showing key takeaways, summaries, and tables.</span>
+            <button type="button" class="btn-header" id="exitRevisionBtn">Show Full Chapter</button>
+          </div>
+
+          <div class="inline-toc" id="inlineToc"></div>
+
+          <div class="deep-detail">
+    <h3 id="ch2-components">Core Building Blocks</h3>
+    <ul>
+      <li><strong>Broker:</strong> A single Kafka server instance that receives messages from producers, assigns offsets, writes records to local disk segments, and serves fetch requests from consumers.</li>
+      <li><strong>Cluster:</strong> A group of brokers collaborating together (plus controllers) to store topics across multiple machines for horizontal scale and fault tolerance.</li>
+      <li><strong>Topic:</strong> A logical category or feed name to which records are published (e.g., <code>orders.events</code>, <code>payments.processed</code>). Similar to a table in a database, though append-only.</li>
+      <li><strong>Partition:</strong> The physical unit of storage, ordering, and parallelism. Each topic is split into 1 or more ordered, immutable append-only logs called partitions.</li>
+      <li><strong>Offset:</strong> A monotonically increasing 64-bit integer assigned by the broker to each message within a partition (0, 1, 2, ...). Uniquely identifies a record within that partition.</li>
+      <li><strong>Producer:</strong> A client application that serializes, partitions, batches, compresses, and publishes records directly to the leader broker of each target partition.</li>
+      <li><strong>Consumer:</strong> A client application that pulls batches of records from partition leaders and tracks its reading progress by committing offsets.</li>
+      <li><strong>Consumer Group:</strong> A named team of consumer instances sharing the work of reading a topic. Each partition is assigned to <em>at most one</em> consumer inside the same group, while different groups read the same topic independently.</li>
+      <li><strong>Replication (Leader &amp; Followers):</strong> Every partition has a configurable replication factor (typically 3). One replica is elected <strong>Leader</strong> (handles all client reads/writes in standard setups); the remaining replicas are <strong>Followers</strong> that continuously fetch and copy the leader's log.</li>
+      <li><strong>Partition Assignment:</strong> Mapping partitions of a topic to consumer instances inside a consumer group (handled by the Group Leader/Coordinator, or directly by the broker coordinator in KIP-848).</li>
+    </ul>
+  </div>
+
+  <div class="diagram-box">
+    <div class="diagram-title">Diagram 1: Modern Kafka Cluster Architecture (KRaft Mode) — Click image to zoom</div>
+    <div class="diagram-img-wrap">
+      <img class="diagram-img" src="images/kafka-kraft-architecture.jpg" alt="Apache Kafka KRaft Cluster Architecture showing Producers, KRaft Controller Quorum, 3 Brokers with Partition Leaders/Followers, and independent Consumer Groups" loading="lazy" />
+    </div>
+    <p class="diagram-caption">
+      Producers write directly to each partition's Leader broker. Followers replicate from leaders. Two consumer groups (Billing and Analytics) independently read the same topic at their own pace. A KRaft controller quorum manages cluster metadata without ZooKeeper.
+    </p>
+  </div>
+
+  <div class="concept-card">
+    <h3 id="ch2-kraft">ZooKeeper vs. KRaft (Modern Kafka Metadata Architecture)</h3>
+    <div class="six-grid">
+      <div class="six-cell">
+        <span class="six-label">1. What is it?</span>
+        <strong>KRaft (Kafka Raft)</strong> is Kafka's built-in Raft-based consensus protocol for managing cluster metadata (brokers, topics, partitions, ISR, configs) natively inside Kafka—completely replacing Apache ZooKeeper.
+      </div>
+      <div class="six-cell">
+        <span class="six-label">2. Why do we need it?</span>
+        Using ZooKeeper created a split-brain two-system deployment, slow controller failovers (reloading all metadata from ZK on startup), metadata drift between ZK and Kafka, and a practical ceiling around ~200,000 partitions per cluster.
+      </div>
+      <div class="six-cell">
+        <span class="six-label">3. How does it work internally?</span>
+        Dedicated controller nodes (usually 3 or 5) form a Raft quorum and store metadata mutations in an internal event-sourced topic (<code>__cluster_metadata</code>). Standby controllers stay warm in memory; brokers fetch metadata deltas asynchronously.
+      </div>
+      <div class="six-cell">
+        <span class="six-label">4. Version Timeline</span>
+        ZooKeeper was deprecated in Kafka 3.5, KRaft became production-ready in Kafka 3.3+, and <strong>Kafka 4.0 completely removed ZooKeeper</strong>. Always assume KRaft in modern system design interviews.
+      </div>
+      <div class="six-cell">
+        <span class="six-label">5. Trade-offs &amp; Benefits</span>
+        Sub-second controller failover, scales to millions of partitions, single security/ops model, simpler deployment. Dedicated controller nodes are still recommended in large production clusters (<code>process.roles=controller</code> separate from <code>broker</code>).
+      </div>
+      <div class="six-cell">
+        <span class="six-label">6. Interview Pitch</span>
+        "Modern Kafka uses KRaft instead of ZooKeeper. Metadata lives in an internal Raft-replicated log, which removes an external dependency, makes controller failover nearly instantaneous because standby controllers already hold metadata in memory, and lifts partition scale limits."
+      </div>
+    </div>
+  </div>
+
+  <div class="diagram-box">
+    <div class="diagram-title">Diagram 2: End-to-End Message Flow (Producer to Consumer)</div>
+    <div class="mermaid">
+sequenceDiagram
+  autonumber
+  participant App as Producer App
+  participant P as Kafka Producer Client
+  participant L as Partition Leader Broker
+  participant F as Follower Replicas (ISR)
+  participant C as Consumer Client
+  participant GC as Group Coordinator (__consumer_offsets)
+
+  App->>P: send(topic, key, value)
+  Note over P: Serialize, choose partition via key hash,<br/>add to per-partition batch & compress
+  P->>L: ProduceRequest (batch)
+  L->>L: Append to local page cache / log segment (assign offset)
+  F->>L: FetchRequest (replicate new records)
+  L-->>F: Records appended to Follower logs
+  F->>L: Next Fetch (acknowledges previous offset)
+  Note over L: Advance High Watermark (HW) once all ISR caught up
+  L-->>P: ProduceResponse (ACK when acks=all satisfied)
+  C->>L: FetchRequest (from offset N)
+  L-->>C: Return committed records up to High Watermark
+  C->>C: Process records
+  C->>GC: OffsetCommitRequest (stored in __consumer_offsets)
+    </div>
+    <p class="diagram-caption">
+      Notice two crucial details: consumers can only read records up to the <strong>High Watermark (HW)</strong>—preventing them from seeing uncommitted data that could vanish on failover—and offset commits go to the consumer group's <strong>Group Coordinator</strong> broker, which may differ from the data partition leader.
+    </p>
+  </div>
+
+  <div class="callout takeaway">
+    <div class="callout-title">Key Takeaway</div>
+    <p>Producers and consumers talk directly to partition <strong>Leader brokers</strong> for data, followers pull from leaders to stay in sync, consumer offsets are persisted on the <strong>Group Coordinator</strong> in <code>__consumer_offsets</code>, and the <strong>KRaft controller quorum</strong> handles cluster metadata without ZooKeeper.</p>
+  </div>
+
+  <div class="docs-links">
+    <strong>Official Documentation:</strong>
+    <a href="https://kafka.apache.org/documentation/#intro_concepts_and_terms" target="_blank" rel="noopener">Concepts &amp; Terms</a>
+    <a href="https://kafka.apache.org/documentation/#kraft" target="_blank" rel="noopener">KRaft Overview</a>
+  </div>
+        </article>
+
+        <div class="chapter-pager" id="chapterPager"></div>
+      </div>
+    </main>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+  <script src="../../assets/js/catalog.js"></script>
+  <script src="../../assets/js/search-data.js"></script>
+  <script src="../../assets/js/app.js"></script>
+</body>
+</html>

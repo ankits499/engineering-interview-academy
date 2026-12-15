@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" data-root="../..">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Replication and Fault Tolerance — Apache Kafka | Engineering Interview Academy</title>
+  <meta name="description" content="Leader/follower replication, ISR, High Watermark, min.insync.replicas, KIP-966 ELR, and failover." />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Interview Academy" />
+  <link rel="manifest" href="../../manifest.json" />
+  <link rel="apple-touch-icon" href="../../assets/icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="../../assets/icons/favicon-32.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>(function(){try{var s=JSON.parse(localStorage.getItem('eia_state_v1')||'{}');if(s.theme==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
+  <link rel="stylesheet" href="../../assets/css/app.css" />
+</head>
+<body data-page="chapter" data-topic="kafka" data-chapter="ch6">
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+  <div class="app-shell">
+    <nav class="sidebar" id="chapterSidebar" aria-label="Kafka chapters"></nav>
+
+    <main class="main-wrap">
+      <div class="page-container">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="../../index.html">Home</a>
+          <span>/</span>
+          <a href="../index.html">Topics</a>
+          <span>/</span>
+          <a href="index.html">Apache Kafka</a>
+          <span>/</span>
+          <span>Chapter 06</span>
+        </nav>
+
+        <article class="chapter-article" id="ch6">
+          <header class="chapter-header">
+            <div class="chapter-meta-row">
+              <span class="chapter-kicker">B. Producers, Consumers & Reliability &bull; Chapter 06</span>
+              <span class="reading-time-pill">~5 min read</span>
+            </div>
+            <h1>Replication and Fault Tolerance</h1>
+            <p class="chapter-lead">Leader/follower replication, ISR, High Watermark, min.insync.replicas, KIP-966 ELR, and failover.</p>
+            <div class="chapter-toolbar">
+              <button type="button" class="btn-complete" data-ch="ch6">Mark Completed</button><button type="button" class="btn-bookmark" data-bm-key="kafka/ch6" data-bm-title="Replication and Fault Tolerance" data-bm-meta="Apache Kafka" data-bm-url="topics/kafka/chapter-06.html">&#9734; Bookmark</button><button type="button" class="btn-header" id="revisionBtn" title="Hide deep dives and show key takeaways">Key Takeaways Only</button>
+            </div>
+          </header>
+          <div class="revision-banner">
+            <span>Quick Revision Mode — Showing key takeaways, summaries, and tables.</span>
+            <button type="button" class="btn-header" id="exitRevisionBtn">Show Full Chapter</button>
+          </div>
+
+          <div class="inline-toc" id="inlineToc"></div>
+
+          <div class="deep-detail">
+    <h3 id="ch6-why">Why Replication Exists &amp; Leader/Follower Mechanics</h3>
+    <p>
+      Hardware fails. Disks die, VMs restart, and availability zones lose connectivity. Kafka achieves fault tolerance by replicating every partition across multiple brokers (typically <strong>Replication Factor = 3</strong>, placed across different racks or availability zones).
+    </p>
+    <ul>
+      <li><strong>Leader Replica:</strong> Exactly one replica per partition is the Leader. All producer writes and (by default) consumer reads go to the Leader. (Kafka 2.4+ supports follower fetching for geo-locality via rack-aware consumers, though writes always go to the Leader.)</li>
+      <li><strong>Follower Replicas:</strong> Passively pull records from the Leader in order, mimicking a standard consumer, and append them to their local logs.</li>
+    </ul>
+
+    <h3 id="ch6-isr">In-Sync Replicas (ISR) &amp; Out-of-Sync Replicas</h3>
+    <p>
+      The <strong>ISR</strong> is the subset of replicas (including the Leader) that are currently alive and caught up with the Leader's log within <code>replica.lag.time.max.ms</code> (default 30 seconds).
+    </p>
+    <ul>
+      <li>If a follower crashes, freezes in GC, or falls behind by more than 30 seconds without fetching up to the leader's latest offset, the Leader shrinks the ISR and marks that follower <strong>Out-of-Sync</strong>.</li>
+      <li>Once the follower recovers and catches up to the Leader's Log End Offset (LEO), it rejoins the ISR automatically.</li>
+      <li><strong>High Watermark (HW):</strong> The minimum LEO across all replicas in the ISR. Consumers are only allowed to read up to the High Watermark, ensuring they never observe an un-replicated message that could vanish during failover.</li>
+    </ul>
+  </div>
+
+  <div class="diagram-box">
+    <div class="diagram-title">Diagram 5: Partition Replication &amp; ISR Across 3 Brokers (RF=3) — Click image to zoom</div>
+    <div class="diagram-img-wrap">
+      <img class="diagram-img" src="images/kafka-partition-replication-isr.jpg" alt="Kafka Partition Replication and ISR across 3 Availability Zones showing P0 Leader, In-Sync Follower, and Out-of-Sync lagging Follower" loading="lazy" />
+    </div>
+    <p class="diagram-caption">
+      Broker 3 fell behind and was dropped from the ISR. Because Broker 1 and Broker 2 are still in sync (ISR size = 2 &ge; <code>min.insync.replicas=2</code>), writes with <code>acks=all</code> continue succeeding cleanly.
+    </p>
+  </div>
+
+  <div class="concept-card">
+    <h3 id="ch6-minisr"><code>acks=all</code> + <code>min.insync.replicas</code>: The Golden Durability Pair</h3>
+    <div class="six-grid">
+      <div class="six-cell">
+        <span class="six-label">1. What is it?</span>
+        <code>min.insync.replicas</code> is a broker/topic config specifying the minimum number of replicas that must be in the ISR for a producer write with <code>acks=all</code> to succeed.
+      </div>
+      <div class="six-cell">
+        <span class="six-label">2. Why do we need it?</span>
+        <strong>Critical Interview Nuance:</strong> <code>acks=all</code> does <em>not</em> mean "all 3 configured replicas." It means "all replicas <em>currently in the ISR</em>." If both followers fail and the ISR shrinks to just the Leader (size 1), <code>acks=all</code> alone would silently behave like <code>acks=1</code>!
+      </div>
+      <div class="six-cell">
+        <span class="six-label">3. How does it work?</span>
+        Before accepting an <code>acks=all</code> write, the Leader checks <code>ISR.size() &ge; min.insync.replicas</code>. If not met, the broker immediately rejects the write with <code>NotEnoughReplicasException</code>. <strong>Note:</strong> <code>min.insync.replicas</code> applies <em>only</em> to <code>acks=all</code> writes—it does not block <code>acks=1</code> writes or consumer reads.
+      </div>
+      <div class="six-cell">
+        <span class="six-label">4. Standard Production Config</span>
+        <code>replication.factor = 3</code>, <code>min.insync.replicas = 2</code>, <code>acks = all</code>. This tolerates <strong>1 broker failure</strong> (planned maintenance or sudden crash) with zero data loss and zero downtime.
+      </div>
+      <div class="six-cell">
+        <span class="six-label">5. Trade-off</span>
+        If <strong>2 out of 3 brokers fail simultaneously</strong>, ISR drops to 1 (&lt; 2). Kafka rejects new writes to protect durability—explicitly choosing <strong>CP (Consistency/Durability) over Availability</strong>.
+      </div>
+      <div class="six-cell">
+        <span class="six-label">6. Interview Pitch</span>
+        "To prevent data loss in financial or order topics, I pair <code>RF=3</code>, <code>min.insync.replicas=2</code>, and <code>acks=all</code>. That guarantees every committed write lives on at least two independent nodes, surviving any single broker crash—while trading write availability if two brokers go down simultaneously."
+      </div>
+    </div>
+  </div>
+
+  <div class="diagram-box">
+    <div class="diagram-title">Diagram 6: Partition Leader Failure &amp; KRaft Recovery Flow</div>
+    <div class="mermaid">
+sequenceDiagram
+  autonumber
+  participant P as Producer / Consumer
+  participant KC as KRaft Active Controller
+  participant B1 as Broker 1 (Old Leader)
+  participant B2 as Broker 2 (ISR Follower)
+
+  Note over B1: Broker 1 crashes suddenly!
+  KC->>KC: Misses Broker 1 heartbeat / lease expires
+  KC->>KC: Consults metadata log: B2 is in ISR for P0
+  KC->>B2: LeaderAndIsr / Metadata Delta: B2 is new Leader (Epoch + 1)
+  P->>B1: Request fails (Connection refused / Timeout)
+  P->>B2: Refresh metadata &rarr; route Produce/Fetch to B2
+  B2-->>P: Normal service resumes (sub-second under KRaft)
+    </div>
+    <p class="diagram-caption">
+      KRaft's controller quorum detects the dead broker and elects an in-sync follower (Broker 2) as the new leader with an incremented leader epoch so stale leaders cannot corrupt state.
+    </p>
+  </div>
+
+  <h3 id="ch6-failures">Failure Scenarios &amp; Kafka's Exact Response</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Failure Scenario</th>
+          <th>What Happens Internally</th>
+          <th>Client Impact</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Follower broker fails</strong></td>
+          <td>Leader removes dead follower from ISR after <code>replica.lag.time.max.ms</code>. Controller updates cluster metadata.</td>
+          <td>Zero impact for consumers/producers if remaining ISR &ge; <code>min.insync.replicas</code>. Under-replicated partitions alert fires.</td>
+        </tr>
+        <tr>
+          <td><strong>Partition leader fails</strong></td>
+          <td>KRaft active controller immediately promotes a surviving ISR follower to Leader and bumps the Leader Epoch.</td>
+          <td>Brief retry (hundreds of ms to a few seconds) while clients refresh metadata; zero committed data lost if <code>acks=all</code> was used.</td>
+        </tr>
+        <tr>
+          <td><strong>All replicas unavailable</strong></td>
+          <td>Partition has no online ISR leader. With <code>unclean.leader.election.enable=false</code> (default), partition stays offline waiting for an ISR replica to return.</td>
+          <td>Reads and writes to that partition fail/block until one of the last in-sync brokers restarts.</td>
+        </tr>
+        <tr>
+          <td><strong>Unclean leader election enabled</strong></td>
+          <td>If <code>unclean.leader.election.enable=true</code>, Kafka promotes an <em>out-of-sync</em> follower when all ISR brokers are dead.</td>
+          <td>Availability restored, <strong>but committed messages not yet replicated to that follower are permanently lost</strong> (and follower logs diverge/truncate). Never enable for payments/orders!</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout insight">
+    <div class="callout-title">Modern Kafka 4.0 Nuance: "Last Replica Standing" &amp; Eligible Leader Replicas (KIP-966)</div>
+    <p>
+      Historically, if followers fell out of ISR leaving only the Leader (<code>ISR={B1}</code>), and B1 then crashed, clean election refused to promote B2—even if B2 held all data up to the frozen High Watermark—or worse, risked data loss if B1 restarted with wiped ephemeral storage. <strong>Kafka 4.0 introduced Eligible Leader Replicas (ELR, KIP-966) in preview</strong> under KRaft: the controller tracks non-ISR replicas guaranteed to possess all committed records up to the frozen High Watermark, enabling safe clean recovery without falling back to unclean leader election.
+    </p>
+  </div>
+
+  <div class="callout takeaway">
+    <div class="callout-title">Key Takeaway</div>
+    <p>Pair <code>RF=3</code> + <code>min.insync.replicas=2</code> + <code>acks=all</code> + <code>unclean.leader.election.enable=false</code> for zero data loss across any single broker outage—explicitly prioritizing durability (CP) over write availability during dual-broker failures.</p>
+  </div>
+
+  <div class="docs-links">
+    <strong>Official Documentation:</strong>
+    <a href="https://kafka.apache.org/documentation/#replication" target="_blank" rel="noopener">Kafka Replication Design</a>
+    <a href="https://kafka.apache.org/documentation/#brokerconfigs_min.insync.replicas" target="_blank" rel="noopener">min.insync.replicas Config</a>
+  </div>
+        </article>
+
+        <div class="chapter-pager" id="chapterPager"></div>
+      </div>
+    </main>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+  <script src="../../assets/js/catalog.js"></script>
+  <script src="../../assets/js/search-data.js"></script>
+  <script src="../../assets/js/app.js"></script>
+</body>
+</html>

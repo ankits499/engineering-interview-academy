@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" data-root="../..">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Understanding Kafka — Apache Kafka | Engineering Interview Academy</title>
+  <meta name="description" content="Distributed commit log model, event streaming vs queues, and Kafka vs RabbitMQ/Redis/RPC." />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Interview Academy" />
+  <link rel="manifest" href="../../manifest.json" />
+  <link rel="apple-touch-icon" href="../../assets/icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="../../assets/icons/favicon-32.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>(function(){try{var s=JSON.parse(localStorage.getItem('eia_state_v1')||'{}');if(s.theme==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
+  <link rel="stylesheet" href="../../assets/css/app.css" />
+</head>
+<body data-page="chapter" data-topic="kafka" data-chapter="ch1">
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+  <div class="app-shell">
+    <nav class="sidebar" id="chapterSidebar" aria-label="Kafka chapters"></nav>
+
+    <main class="main-wrap">
+      <div class="page-container">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="../../index.html">Home</a>
+          <span>/</span>
+          <a href="../index.html">Topics</a>
+          <span>/</span>
+          <a href="index.html">Apache Kafka</a>
+          <span>/</span>
+          <span>Chapter 01</span>
+        </nav>
+
+        <article class="chapter-article" id="ch1">
+          <header class="chapter-header">
+            <div class="chapter-meta-row">
+              <span class="chapter-kicker">A. Foundations &bull; Chapter 01</span>
+              <span class="reading-time-pill">~4 min read</span>
+            </div>
+            <h1>Understanding Kafka</h1>
+            <p class="chapter-lead">Distributed commit log model, event streaming vs queues, and Kafka vs RabbitMQ/Redis/RPC.</p>
+            <div class="chapter-toolbar">
+              <button type="button" class="btn-complete" data-ch="ch1">Mark Completed</button><button type="button" class="btn-bookmark" data-bm-key="kafka/ch1" data-bm-title="Understanding Kafka" data-bm-meta="Apache Kafka" data-bm-url="topics/kafka/chapter-01.html">&#9734; Bookmark</button><button type="button" class="btn-header" id="revisionBtn" title="Hide deep dives and show key takeaways">Key Takeaways Only</button>
+            </div>
+          </header>
+          <div class="revision-banner">
+            <span>Quick Revision Mode — Showing key takeaways, summaries, and tables.</span>
+            <button type="button" class="btn-header" id="exitRevisionBtn">Show Full Chapter</button>
+          </div>
+
+          <div class="inline-toc" id="inlineToc"></div>
+
+          <div class="concept-card">
+    <h3 id="ch1-what">What is Apache Kafka?</h3>
+    <div class="six-grid">
+      <div class="six-cell">
+        <span class="six-label">1. What is it?</span>
+        Apache Kafka is a <strong>distributed, replicated, append-only commit log</strong> designed for high-throughput event streaming, durable message storage, and decoupled asynchronous data pipelines.
+      </div>
+      <div class="six-cell">
+        <span class="six-label">2. Why do we need it?</span>
+        Modern microservices generate massive streams of orders, payments, and user clicks. Point-to-point HTTP calls break under traffic spikes, while traditional queues delete messages after delivery and struggle to fan out the same stream to analytics, billing, and search simultaneously.
+      </div>
+      <div class="six-cell">
+        <span class="six-label">3. How does it work internally?</span>
+        Producers append immutable records to partitioned logs stored sequentially on disk. Brokers replicate partitions for fault tolerance. Consumers pull records independently at their own pace and track their position using numeric offsets.
+      </div>
+      <div class="six-cell">
+        <span class="six-label">4. Practical Example</span>
+        When a customer places an order in an e-commerce app, the Order Service emits an <code>OrderPlaced</code> event once. Inventory, Payments, Fraud Detection, Notifications, and Data Warehouse each read that exact event independently without slowing down checkout.
+      </div>
+      <div class="six-cell">
+        <span class="six-label">5. Trade-offs &amp; Limitations</span>
+        Not built for sub-millisecond RPC request-reply, ad-hoc SQL queries, priority queues, or multi-megabyte blob transfers. Introduces eventual consistency and operational complexity around partition sizing and schema evolution.
+      </div>
+      <div class="six-cell">
+        <span class="six-label">6. Interview Pitch</span>
+        "Kafka is not just a message queue; it's a distributed, durable commit log. Unlike traditional queues that delete messages upon consumption, Kafka retains events by time or size so multiple independent consumers can read, replay, and scale horizontally via partitions."
+      </div>
+    </div>
+  </div>
+
+  <div class="deep-detail">
+    <h3 id="ch1-problems">Why Was Kafka Created &amp; What Problems Does It Solve?</h3>
+    <p>
+      Kafka was originally built at LinkedIn around 2010–2011 to unify two separate worlds that traditional infrastructure failed to bridge:
+      <strong>real-time messaging</strong> (which handled low-latency events but couldn't buffer terabytes when downstream Hadoop jobs went down) and <strong>batch log aggregation</strong> (which handled volume but introduced hours of latency).
+    </p>
+    <ul>
+      <li><strong>Decoupling Producers &amp; Consumers:</strong> Services don't need to know who consumes their events or whether downstream services are temporarily offline.</li>
+      <li><strong>Traffic Shock Absorption:</strong> During a flash sale (10x normal traffic), Kafka buffers incoming events on disk so downstream databases aren't crushed.</li>
+      <li><strong>Multi-Subscriber Fan-out:</strong> One event written once can power real-time fraud scoring, email notifications, and offline ML training simultaneously.</li>
+      <li><strong>Replayability &amp; Auditability:</strong> Because Kafka retains logs on disk, a buggy consumer can fix its code, rewind its offset, and reprocess yesterday's events.</li>
+    </ul>
+
+    <h3 id="ch1-vs">Kafka vs. Traditional Queues, RabbitMQ, Redis Pub/Sub &amp; Sync RPC</h3>
+    <p>
+      In system design interviews, you are routinely asked <em>"Why Kafka here instead of RabbitMQ, Redis, or REST?"</em>
+      The core architectural distinction is <strong>"dumb broker, smart consumer"</strong> (Kafka) versus <strong>"smart broker, dumb consumer"</strong> (RabbitMQ/traditional MQs).
+    </p>
+    <ul>
+      <li><strong>Kafka vs. Traditional Message Queues (ActiveMQ, SQS):</strong> Traditional queues track per-message acknowledgement state in memory/DB and delete a message once consumed. Kafka stores an ordered log, tracks only a single offset pointer per consumer group, and supports replay.</li>
+      <li><strong>Kafka vs. RabbitMQ:</strong> RabbitMQ excels at complex routing (topic exchanges, headers, per-message TTL, priority queues) and push-based task queues. However, per-message state tracking and broker-driven routing make sustained multi-million msg/sec throughput and multi-day log replay much harder in RabbitMQ. (Note: RabbitMQ added Quorum Queues and Streams later, but Kafka remains purpose-built for partitioned log streaming.)</li>
+      <li><strong>Kafka vs. Redis Pub/Sub:</strong> Classic Redis Pub/Sub is purely in-memory, fire-and-forget. If a subscriber disconnects for 2 seconds, those messages are gone forever. Redis has no disk durability or replay in classic Pub/Sub (whereas Redis Streams provides a lightweight in-memory log for smaller workloads, still constrained by RAM).</li>
+      <li><strong>Kafka vs. Direct Synchronous RPC (REST / gRPC):</strong> Synchronous calls couple availability and tail latency across services. If Notification Service hangs, Checkout hangs. Kafka turns non-critical or multi-step workflows asynchronous, isolating failures at the cost of eventual consistency.</li>
+    </ul>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Dimension</th>
+          <th>Apache Kafka</th>
+          <th>RabbitMQ</th>
+          <th>Redis Pub/Sub</th>
+          <th>Sync REST / gRPC</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Core Abstraction</strong></td>
+          <td>Distributed append-only commit log</td>
+          <td>Smart message broker with exchanges &amp; queues</td>
+          <td>In-memory ephemeral broadcast channel</td>
+          <td>Direct request-response RPC</td>
+        </tr>
+        <tr>
+          <td><strong>Delivery Model</strong></td>
+          <td>Pull-based (consumer polls)</td>
+          <td>Push-based (broker pushes with prefetch)</td>
+          <td>Push-based (fire-and-forget)</td>
+          <td>Synchronous call-and-wait</td>
+        </tr>
+        <tr>
+          <td><strong>Message Retention</strong></td>
+          <td>Durable on disk (days/weeks/compacted)</td>
+          <td>Deleted immediately after ACK</td>
+          <td>Zero retention (dropped if offline)</td>
+          <td>None (ephemeral connection)</td>
+        </tr>
+        <tr>
+          <td><strong>Ordering</strong></td>
+          <td>Strict FIFO per partition</td>
+          <td>Per-queue FIFO (broken on redelivery/competing consumers)</td>
+          <td>Channel order while connected</td>
+          <td>Caller waits per request</td>
+        </tr>
+        <tr>
+          <td><strong>Replayability</strong></td>
+          <td>Yes (reset consumer offset)</td>
+          <td>No (for standard AMQP queues)</td>
+          <td>No</td>
+          <td>No (caller must retry)</td>
+        </tr>
+        <tr>
+          <td><strong>Throughput Scale</strong></td>
+          <td>Millions of msgs/sec horizontally</td>
+          <td>Tens to hundreds of thousands msgs/sec</td>
+          <td>Very high in-memory, single-node RAM bound</td>
+          <td>Limited by downstream service capacity</td>
+        </tr>
+        <tr>
+          <td><strong>Best Fit</strong></td>
+          <td>Event streaming, audit logs, CDC, high-scale pipelines</td>
+          <td>Complex routing, task queues, per-message TTL/priority</td>
+          <td>Live UI updates, ephemeral chat/presence</td>
+          <td>Immediate read queries, strict synchronous validation</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout takeaway">
+    <div class="callout-title">When to Use Kafka vs. When NOT to Use Kafka</div>
+    <ul>
+      <li><strong>Use Kafka when:</strong> You need high-throughput event ingestion, multiple independent consumers reading the same data, strict ordering per entity key, event replay/reprocessing, or buffering against traffic spikes.</li>
+      <li><strong>Do NOT use Kafka when:</strong> You need immediate synchronous request-response (e.g., checking user login credentials), complex per-message routing/priority queues, very small scale where a simple DB job table or SQS reduces ops overhead, or storing large payloads (&gt;1 MB blobs — store in S3 and emit a pointer in Kafka).</li>
+    </ul>
+  </div>
+
+  <div class="docs-links">
+    <strong>Official Documentation:</strong>
+    <a href="https://kafka.apache.org/documentation/#introduction" target="_blank" rel="noopener">Kafka Introduction</a>
+    <a href="https://kafka.apache.org/documentation/#uses" target="_blank" rel="noopener">Kafka Use Cases</a>
+    <a href="https://kafka.apache.org/documentation/#design" target="_blank" rel="noopener">Kafka Design Motivation</a>
+  </div>
+        </article>
+
+        <div class="chapter-pager" id="chapterPager"></div>
+      </div>
+    </main>
+  </div>
+
+  <script src="../../assets/js/catalog.js"></script>
+  <script src="../../assets/js/search-data.js"></script>
+  <script src="../../assets/js/app.js"></script>
+</body>
+</html>

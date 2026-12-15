@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" data-root="../..">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Topics, Partitions and Ordering — Apache Kafka | Engineering Interview Academy</title>
+  <meta name="description" content="Partition scaling, key hashing, sticky partitioning, hot partitions, and sizing strategies." />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Interview Academy" />
+  <link rel="manifest" href="../../manifest.json" />
+  <link rel="apple-touch-icon" href="../../assets/icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="../../assets/icons/favicon-32.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>(function(){try{var s=JSON.parse(localStorage.getItem('eia_state_v1')||'{}');if(s.theme==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
+  <link rel="stylesheet" href="../../assets/css/app.css" />
+</head>
+<body data-page="chapter" data-topic="kafka" data-chapter="ch3">
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+  <div class="app-shell">
+    <nav class="sidebar" id="chapterSidebar" aria-label="Kafka chapters"></nav>
+
+    <main class="main-wrap">
+      <div class="page-container">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="../../index.html">Home</a>
+          <span>/</span>
+          <a href="../index.html">Topics</a>
+          <span>/</span>
+          <a href="index.html">Apache Kafka</a>
+          <span>/</span>
+          <span>Chapter 03</span>
+        </nav>
+
+        <article class="chapter-article" id="ch3">
+          <header class="chapter-header">
+            <div class="chapter-meta-row">
+              <span class="chapter-kicker">A. Foundations &bull; Chapter 03</span>
+              <span class="reading-time-pill">~5 min read</span>
+            </div>
+            <h1>Topics, Partitions and Ordering</h1>
+            <p class="chapter-lead">Partition scaling, key hashing, sticky partitioning, hot partitions, and sizing strategies.</p>
+            <div class="chapter-toolbar">
+              <button type="button" class="btn-complete" data-ch="ch3">Mark Completed</button><button type="button" class="btn-bookmark" data-bm-key="kafka/ch3" data-bm-title="Topics, Partitions and Ordering" data-bm-meta="Apache Kafka" data-bm-url="topics/kafka/chapter-03.html">&#9734; Bookmark</button><button type="button" class="btn-header" id="revisionBtn" title="Hide deep dives and show key takeaways">Key Takeaways Only</button>
+            </div>
+          </header>
+          <div class="revision-banner">
+            <span>Quick Revision Mode — Showing key takeaways, summaries, and tables.</span>
+            <button type="button" class="btn-header" id="exitRevisionBtn">Show Full Chapter</button>
+          </div>
+
+          <div class="inline-toc" id="inlineToc"></div>
+
+          <div class="concept-card">
+    <h3 id="ch3-why">Why Partitions Exist &amp; How They Enable Scalability</h3>
+    <div class="six-grid">
+      <div class="six-cell">
+        <span class="six-label">1. What is a Partition?</span>
+        An ordered, immutable shard of a topic. A topic with 12 partitions splits its data across 12 separate append-only logs distributed across brokers.
+      </div>
+      <div class="six-cell">
+        <span class="six-label">2. Why do we need them?</span>
+        A single machine has finite disk I/O, NIC bandwidth, and storage. Without partitions, a topic couldn't grow beyond one broker, and consumers couldn't process events in parallel.
+      </div>
+      <div class="six-cell">
+        <span class="six-label">3. How does scaling work?</span>
+        Each partition has its own leader broker and can be read concurrently by a separate consumer in a consumer group. Doubling brokers and partitions roughly doubles parallel write and read capacity.
+      </div>
+      <div class="six-cell">
+        <span class="six-label">4. Practical Example</span>
+        A clickstream topic ingesting 500 MB/s cannot fit on one 1 Gbps broker. Splitting it into 30 partitions spread across 10 brokers gives each broker ~50 MB/s and lets 30 consumer pods process clicks simultaneously.
+      </div>
+      <div class="six-cell">
+        <span class="six-label">5. Trade-offs</span>
+        More partitions increase open file handles, replication memory, leader election time on broker failure, and end-to-end latency. Too few partitions cap consumer parallelism permanently (until increased).
+      </div>
+      <div class="six-cell">
+        <span class="six-label">6. Interview Pitch</span>
+        "Partitions are Kafka's unit of horizontal scale, replication, and parallelism. They let Kafka shard storage and write throughput across brokers, and let consumers parallelize reads—at the cost of giving up global topic-wide ordering."
+      </div>
+    </div>
+  </div>
+
+  <div class="deep-detail">
+    <h3 id="ch3-routing">How Kafka Decides Which Partition Receives a Message</h3>
+    <p>When a producer sends a record, the default partitioner resolves the target partition in this exact priority order:</p>
+    <ol>
+      <li><strong>Explicit Partition Specified:</strong> If the producer code explicitly passes a partition index, Kafka uses it directly.</li>
+      <li><strong>Message Has a Key (<code>key != null</code>):</strong> Kafka computes a deterministic <code>murmur2(key) % num_partitions</code> hash. Every message with the same key lands in the <strong>exact same partition</strong> (as long as partition count stays constant).</li>
+      <li><strong>Keyless Message (<code>key == null</code>):</strong> Modern Kafka (2.4+) uses the <strong>Sticky Partitioner</strong> (uniform sticky partitioning). Instead of round-robin per message—which creates tiny 1-message batches across every partition—the producer sticks to one partition until the batch fills or <code>linger.ms</code> expires, then rotates to another partition. This slashes latency and boosts compression efficiency.</li>
+    </ol>
+
+    <h3 id="ch3-ordering">Ordering Guarantees &amp; Entity-Level Ordering</h3>
+    <p>
+      <strong>Rule:</strong> Kafka guarantees strict FIFO ordering <em>only within a single partition</em>, never across multiple partitions of a topic.
+    </p>
+    <p>
+      <strong>Why?</strong> Partitions live on different brokers across the network. Enforcing global ordering across 20 brokers would require a distributed lock or single global sequencer—destroying Kafka's throughput and availability.
+    </p>
+    <p>
+      <strong>How to preserve ordering for an entity (e.g., an Order or Customer):</strong> Set the entity ID (<code>order_id</code> or <code>customer_id</code>) as the <strong>partition key</strong>. All lifecycle events for Order #842 (<code>OrderCreated</code> &rarr; <code>PaymentAuthorized</code> &rarr; <code>OrderShipped</code>) hash to the same partition and are read sequentially by the same consumer instance.
+    </p>
+  </div>
+
+  <div class="callout trap">
+    <div class="callout-title">Common Interview Trap #1: Increasing Partitions Breaks Key Ordering</div>
+    <p>
+      If you increase a topic from 4 to 8 partitions, <code>murmur2(key) % 4</code> changes to <code>murmur2(key) % 8</code>.
+      <strong>Existing events stay in the old partitions</strong>—Kafka never re-shuffles historical data—while <strong>new events for the same key route to a new partition</strong>.
+      Two consumers now read old and new events for the same <code>order_id</code> concurrently, breaking order during the transition!
+      Also note: <strong>you cannot decrease the number of partitions</strong> on an existing topic (you must create a new topic and migrate).
+    </p>
+  </div>
+
+  <div class="callout trap">
+    <div class="callout-title">Common Interview Trap #2: Producer Retries Reordering Events</div>
+    <p>
+      In older Kafka versions (<code>enable.idempotence=false</code>), if Batch 1 failed transiently and Batch 2 succeeded before Batch 1 was retried, Batch 2 would be written before Batch 1—inverting order inside the partition!
+      <strong>Modern Kafka (3.0+) sets <code>enable.idempotence=true</code> by default</strong>, which enforces sequence numbers and caps <code>max.in.flight.requests.per.connection &lt;= 5</code>, allowing the broker to reject out-of-order batches and preserve strict order even during retries.
+    </p>
+  </div>
+
+  <div class="deep-detail">
+    <h3 id="ch3-hot">Hot Partitions &amp; Skewed Data Distribution</h3>
+    <p>
+      Suppose <code>merchant_id</code> is your partition key, and one mega-retailer generates 45% of all platform orders.
+      That single partition (and the single broker + single consumer assigned to it) gets hammered while other partitions sit nearly idle.
+    </p>
+    <ul>
+      <li><strong>Mitigation 1 — Compound Keys / Salting:</strong> Append a bounded suffix like <code>merchant_id + "#" + (hash(order_id) % 8)</code>. This spreads the giant merchant across 8 partitions while still preserving ordering per order!</li>
+      <li><strong>Mitigation 2 — Separate Dedicated Topic:</strong> Route VIP/whale tenants to a dedicated high-partition topic or partition-isolated tier.</li>
+      <li><strong>Mitigation 3 — Keyless / Random Partitioning:</strong> If strict entity ordering isn't actually required (e.g., independent telemetry logs), drop the key and let sticky partitioning balance load evenly.</li>
+    </ul>
+
+    <h3 id="ch3-sizing">How to Choose the Number of Partitions</h3>
+    <p>Use a capacity-driven formula in interviews rather than guessing:</p>
+    <ul>
+      <li>Let <strong>T</strong> = target topic throughput (MB/s or msgs/s), <strong>P</strong> = max throughput of a single partition write (producer/broker), and <strong>C</strong> = max throughput of a single consumer instance (often the bottleneck due to DB writes or external API calls).</li>
+      <li><strong>Formula:</strong> <code>Partitions &ge; max(T / P, T / C)</code>, rounded up to a comfortable multiple of your expected max consumer count (e.g., 12, 24, 30—numbers with many divisors!).</li>
+      <li><strong>Rule of thumb:</strong> Start right-sized with room for 2–3x growth (e.g., 6–12 partitions for modest services, 24–64+ for high-volume streams), while keeping per-broker partition count healthy (historically &le; 4,000 replicas/broker; KRaft supports much higher cluster totals, though file descriptors, page cache fragmentation, and rebalance cost still favor disciplined sizing).</li>
+    </ul>
+  </div>
+
+  <div class="callout takeaway">
+    <div class="callout-title">Key Takeaway</div>
+    <p>Choose your partition key around the <strong>smallest entity that truly requires strict ordering</strong> (e.g., <code>order_id</code> rather than <code>country_code</code>), size partitions based on <strong>consumer processing bottleneck</strong>, and over-provision slightly up front because changing partition count later breaks key-to-partition affinity.</p>
+  </div>
+
+  <div class="docs-links">
+    <strong>Official Documentation:</strong>
+    <a href="https://kafka.apache.org/documentation/#intro_topics" target="_blank" rel="noopener">Topics &amp; Logs</a>
+    <a href="https://kafka.apache.org/documentation/#theproducer" target="_blank" rel="noopener">Producer Partitioning</a>
+  </div>
+        </article>
+
+        <div class="chapter-pager" id="chapterPager"></div>
+      </div>
+    </main>
+  </div>
+
+  <script src="../../assets/js/catalog.js"></script>
+  <script src="../../assets/js/search-data.js"></script>
+  <script src="../../assets/js/app.js"></script>
+</body>
+</html>

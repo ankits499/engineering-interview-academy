@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" data-root="../..">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Performance, Scalability and Production Challenges — Apache Kafka | Engineering Interview Academy</title>
+  <meta name="description" content="Consumer lag, rebalance storms, hot keys, claim-check pattern, Tiered Storage (KIP-405), and metrics." />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Interview Academy" />
+  <link rel="manifest" href="../../manifest.json" />
+  <link rel="apple-touch-icon" href="../../assets/icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="../../assets/icons/favicon-32.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>(function(){try{var s=JSON.parse(localStorage.getItem('eia_state_v1')||'{}');if(s.theme==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
+  <link rel="stylesheet" href="../../assets/css/app.css" />
+</head>
+<body data-page="chapter" data-topic="kafka" data-chapter="ch10">
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+  <div class="app-shell">
+    <nav class="sidebar" id="chapterSidebar" aria-label="Kafka chapters"></nav>
+
+    <main class="main-wrap">
+      <div class="page-container">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="../../index.html">Home</a>
+          <span>/</span>
+          <a href="../index.html">Topics</a>
+          <span>/</span>
+          <a href="index.html">Apache Kafka</a>
+          <span>/</span>
+          <span>Chapter 10</span>
+        </nav>
+
+        <article class="chapter-article" id="ch10">
+          <header class="chapter-header">
+            <div class="chapter-meta-row">
+              <span class="chapter-kicker">C. Internals & Production &bull; Chapter 10</span>
+              <span class="reading-time-pill">~4 min read</span>
+            </div>
+            <h1>Performance, Scalability and Production Challenges</h1>
+            <p class="chapter-lead">Consumer lag, rebalance storms, hot keys, claim-check pattern, Tiered Storage (KIP-405), and metrics.</p>
+            <div class="chapter-toolbar">
+              <button type="button" class="btn-complete" data-ch="ch10">Mark Completed</button><button type="button" class="btn-bookmark" data-bm-key="kafka/ch10" data-bm-title="Performance, Scalability and Production Challenges" data-bm-meta="Apache Kafka" data-bm-url="topics/kafka/chapter-10.html">&#9734; Bookmark</button><button type="button" class="btn-header" id="revisionBtn" title="Hide deep dives and show key takeaways">Key Takeaways Only</button>
+            </div>
+          </header>
+          <div class="revision-banner">
+            <span>Quick Revision Mode — Showing key takeaways, summaries, and tables.</span>
+            <button type="button" class="btn-header" id="exitRevisionBtn">Show Full Chapter</button>
+          </div>
+
+          <div class="inline-toc" id="inlineToc"></div>
+
+          <p>
+    At Senior/Staff level, interviewers test how you diagnose and fix real production incidents—not just happy-path design. Every challenge below breaks down <strong>Cause &rarr; Identification &rarr; Fix &rarr; Trade-off</strong>.
+  </p>
+
+  <div class="deep-detail">
+    <h3 id="ch10-challenges">Core Production Challenges &amp; Playbooks</h3>
+    <ul>
+      <li>
+        <strong>1. Consumer Lag &amp; Slow Consumers</strong><br/>
+        <em>Causes:</em> Downstream DB/API latency, under-partitioned topic capping consumer pods, synchronous single-record DB commits instead of batching, or frequent rebalances.<br/>
+        <em>Identify:</em> Monitor <code>records-lag-max</code> and consumer group offset velocity vs. producer write rate.<br/>
+        <em>Fix:</em> Scale consumers up to partition count; batch DB upserts per <code>poll()</code>; move slow I/O to async/retry topics; tune <code>max.poll.records</code> and <code>fetch.min.bytes</code>.<br/>
+        <em>Trade-off:</em> Larger batches improve throughput but increase memory footprint and duplicate blast radius on crash.
+      </li>
+      <li>
+        <strong>2. Hot Partitions (Data Skew)</strong><br/>
+        <em>Causes:</em> Partition key has low cardinality or heavy skew (e.g., <code>tenant_id</code> where one enterprise client is 60% of traffic, or <code>null</code>/constant key bugs).<br/>
+        <em>Identify:</em> Compare per-partition byte-in rate and per-partition consumer lag; one broker's CPU/disk/NIC spikes while others idle.<br/>
+        <em>Fix:</em> Salt the key (<code>tenant_id + "#" + bucket</code>), switch to finer-grained keys (<code>order_id</code>), or isolate VIP tenants on dedicated topics.<br/>
+        <em>Trade-off:</em> Salting breaks strict global ordering per tenant and complicates downstream stateful joins.
+      </li>
+      <li>
+        <strong>3. Backpressure &amp; Producer Buffer Exhaustion</strong><br/>
+        <em>Causes:</em> Downstream broker slowdown, network saturation, or <code>min.insync.replicas</code> failures causing producer batches to pile up in <code>RecordAccumulator</code>.<br/>
+        <em>Identify:</em> Producer <code>bufferpool-wait-ratio</code> &gt; 0, rising <code>record-queue-time-avg</code>, and <code>TimeoutException</code>.<br/>
+        <em>Fix:</em> Scale brokers/partitions, tune <code>buffer.memory</code> and <code>linger.ms</code>, apply upstream rate limiting / load shedding, or spill to local disk/fallback queue.<br/>
+        <em>Trade-off:</em> Increasing <code>buffer.memory</code> raises OOM risk in producer pods during prolonged broker outages.
+      </li>
+      <li>
+        <strong>4. Large Messages (&gt; 1 MB)</strong><br/>
+        <em>Causes:</em> Teams stuffing PDFs, images, or huge JSON arrays directly into Kafka (default <code>message.max.bytes</code> is ~1 MB).<br/>
+        <em>Identify:</em> <code>RecordTooLargeException</code>, sudden broker JVM heap/GC pressure, replication stalls, and severe consumer lag spikes.<br/>
+        <em>Fix:</em> <strong>Claim-Check Pattern</strong>—upload the blob to S3/GCS and publish a lightweight pointer + metadata event in Kafka. Enable compression (<code>zstd</code>) for moderately large text payloads.<br/>
+        <em>Trade-off:</em> Adds S3 latency and lifecycle cleanup coordination between S3 and Kafka retention.
+      </li>
+      <li>
+        <strong>5. Under-Replicated Partitions (URP)</strong><br/>
+        <em>Causes:</em> Broker crash, disk I/O saturation, NIC bottleneck on replication, or long JVM GC pauses causing followers to fall behind <code>replica.lag.time.max.ms</code>.<br/>
+        <em>Identify:</em> Broker metric <code>UnderReplicatedPartitions &gt; 0</code> (one of the highest-severity Kafka alerts!).<br/>
+        <em>Fix:</em> Inspect failing broker logs/disk health, throttle partition reassignments (<code>leader.replication.throttled.rate</code>), or replace unhealthy broker.<br/>
+        <em>Trade-off:</em> Throttling replication protects live client traffic but prolongs vulnerability window if another broker fails.
+      </li>
+      <li>
+        <strong>6. Broker Disk Utilization &amp; Network Bottlenecks</strong><br/>
+        <em>Causes:</em> Retention set too long for traffic growth, stuck compaction, uneven partition placement (one broker holds too many heavy leaders), or high consumer fan-out (10 consumer groups &times; 100 MB/s write = 1 GB/s read egress!).<br/>
+        <em>Identify:</em> Disk usage &gt; 80%, NIC saturation, rising request queue time, and page cache thrashing (consumers reading old data off disk instead of RAM).<br/>
+        <em>Fix:</em> Add brokers + run partition reassignment (Cruise Control), enable <strong>Tiered Storage (KIP-405)</strong> to offload closed segments to S3/GCS, compress batches, or tune <code>retention.bytes</code>.<br/>
+        <em>Trade-off &amp; Limitations:</em> Tiered storage adds object-store read latency for deep historical replays (hot tail reads remain on local NVMe/page cache). Crucial constraints: <strong>tiered storage does not support compacted topics</strong> (<code>cleanup.policy=compact</code>), <code>local.retention.ms</code>/<code>bytes</code> must be strictly less than total retention, disabling tiered storage on a topic prevents simply re-enabling it on that topic, and very small <code>segment.bytes</code> causes excessive remote object API overhead.
+      </li>
+    </ul>
+  </div>
+
+  <div class="callout takeaway">
+    <div class="callout-title">Key Takeaway</div>
+    <p>Production Kafka incidents almost always trace back to partition skew (hot keys), slow downstream consumers pushing reads out of the OS Page Cache, rebalance storms, or replication bottlenecks (<code>UnderReplicatedPartitions &gt; 0</code>).</p>
+  </div>
+
+  <h3 id="ch10-metrics">Must-Know Kafka Monitoring Metrics</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Layer</th>
+          <th>Critical Metric</th>
+          <th>Why It Matters</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Broker</strong></td>
+          <td><code>UnderReplicatedPartitions</code></td>
+          <td>Any value &gt; 0 means reduced fault tolerance; high risk of outage if another broker fails.</td>
+        </tr>
+        <tr>
+          <td><strong>Broker</strong></td>
+          <td><code>OfflinePartitionsCount</code></td>
+          <td>Must ALWAYS be 0. &gt; 0 means at least one partition has no active leader (unavailable).</td>
+        </tr>
+        <tr>
+          <td><strong>Broker</strong></td>
+          <td><code>ActiveControllerCount</code></td>
+          <td>Across cluster, should be 1 in KRaft active controller (sum = 1). Split-brain or election churn if flickering.</td>
+        </tr>
+        <tr>
+          <td><strong>Broker</strong></td>
+          <td><code>RequestHandlerAvgIdlePercent</code></td>
+          <td>Below 20–30% means broker I/O/request threads are saturated (CPU or disk bottleneck).</td>
+        </tr>
+        <tr>
+          <td><strong>Producer</strong></td>
+          <td><code>record-error-rate</code> &amp; <code>record-retry-rate</code></td>
+          <td>Detects silent delivery failures, <code>NotEnoughReplicas</code>, or broker leadership churn.</td>
+        </tr>
+        <tr>
+          <td><strong>Producer</strong></td>
+          <td><code>buffer-available-bytes</code></td>
+          <td>Approaching 0 means producer is experiencing backpressure and will soon block or drop messages.</td>
+        </tr>
+        <tr>
+          <td><strong>Consumer</strong></td>
+          <td><code>records-lag-max</code> (Consumer Lag)</td>
+          <td>Measures how far behind real-time consumers are; growing lag predicts SLA breach and page-cache misses.</td>
+        </tr>
+        <tr>
+          <td><strong>Consumer</strong></td>
+          <td><code>rebalance-rate-per-hour</code></td>
+          <td>Frequent rebalances indicate crashing pods, GC pauses, or <code>max.poll.interval.ms</code> timeouts.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="docs-links">
+    <strong>Official Documentation:</strong>
+    <a href="https://kafka.apache.org/documentation/#monitoring" target="_blank" rel="noopener">Kafka Monitoring &amp; Metrics</a>
+    <a href="https://kafka.apache.org/documentation/#tiered_storage" target="_blank" rel="noopener">Tiered Storage (KIP-405)</a>
+  </div>
+        </article>
+
+        <div class="chapter-pager" id="chapterPager"></div>
+      </div>
+    </main>
+  </div>
+
+  <script src="../../assets/js/catalog.js"></script>
+  <script src="../../assets/js/search-data.js"></script>
+  <script src="../../assets/js/app.js"></script>
+</body>
+</html>

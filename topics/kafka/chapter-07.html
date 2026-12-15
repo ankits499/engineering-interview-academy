@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" data-root="../..">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Message Delivery Semantics — Apache Kafka | Engineering Interview Academy</title>
+  <meta name="description" content="At-most-once, at-least-once, Kafka Transactions (EOS), LSO, and external DB idempotency." />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Interview Academy" />
+  <link rel="manifest" href="../../manifest.json" />
+  <link rel="apple-touch-icon" href="../../assets/icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="../../assets/icons/favicon-32.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>(function(){try{var s=JSON.parse(localStorage.getItem('eia_state_v1')||'{}');if(s.theme==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
+  <link rel="stylesheet" href="../../assets/css/app.css" />
+</head>
+<body data-page="chapter" data-topic="kafka" data-chapter="ch7">
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+  <div class="app-shell">
+    <nav class="sidebar" id="chapterSidebar" aria-label="Kafka chapters"></nav>
+
+    <main class="main-wrap">
+      <div class="page-container">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="../../index.html">Home</a>
+          <span>/</span>
+          <a href="../index.html">Topics</a>
+          <span>/</span>
+          <a href="index.html">Apache Kafka</a>
+          <span>/</span>
+          <span>Chapter 07</span>
+        </nav>
+
+        <article class="chapter-article" id="ch7">
+          <header class="chapter-header">
+            <div class="chapter-meta-row">
+              <span class="chapter-kicker">B. Producers, Consumers & Reliability &bull; Chapter 07</span>
+              <span class="reading-time-pill">~4 min read</span>
+            </div>
+            <h1>Message Delivery Semantics</h1>
+            <p class="chapter-lead">At-most-once, at-least-once, Kafka Transactions (EOS), LSO, and external DB idempotency.</p>
+            <div class="chapter-toolbar">
+              <button type="button" class="btn-complete" data-ch="ch7">Mark Completed</button><button type="button" class="btn-bookmark" data-bm-key="kafka/ch7" data-bm-title="Message Delivery Semantics" data-bm-meta="Apache Kafka" data-bm-url="topics/kafka/chapter-07.html">&#9734; Bookmark</button><button type="button" class="btn-header" id="revisionBtn" title="Hide deep dives and show key takeaways">Key Takeaways Only</button>
+            </div>
+          </header>
+          <div class="revision-banner">
+            <span>Quick Revision Mode — Showing key takeaways, summaries, and tables.</span>
+            <button type="button" class="btn-header" id="exitRevisionBtn">Show Full Chapter</button>
+          </div>
+
+          <div class="inline-toc" id="inlineToc"></div>
+
+          <div class="callout trap">
+    <div class="callout-title">Crucial Distinction: Exactly-Once Delivery vs. Exactly-Once Processing</div>
+    <p>
+      In interviews, clearly separate two things candidates often conflate:
+      <strong>1) Exactly-Once Delivery to Kafka</strong> (an idempotent/transactional producer ensures a record is written once into a Kafka topic without duplicates) vs.
+      <strong>2) Exactly-Once End-to-End Processing</strong> (a consumer reads a record, updates an external Postgres database or charges a credit card, and commits its offset—all without missing or double-applying side effects).
+      Kafka's native EOS transactions cover <em>Kafka-to-Kafka</em> workflows cleanly, <strong>not</strong> external side effects!
+    </p>
+  </div>
+
+  <h3 id="ch7-three">The Three Delivery Semantics</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Semantic</th>
+          <th>Meaning</th>
+          <th>How It Happens in Practice</th>
+          <th>Use Cases</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>At-Most-Once</strong></td>
+          <td>Zero duplicates, but messages may be lost.</td>
+          <td>Producer uses <code>acks=0</code> or disables retries; OR consumer commits offset <em>before</em> finishing processing (crashes mid-work).</td>
+          <td>High-volume telemetry, sensor heartbeats, non-critical UI metrics.</td>
+        </tr>
+        <tr>
+          <td><strong>At-Least-Once</strong><br><em>(Industry Default)</em></td>
+          <td>Zero message loss, but duplicates can occur on failures/retries.</td>
+          <td>Producer uses <code>acks=all</code> + retries; consumer persists business state first and commits offset <em>after</em> processing. Crash before commit = re-delivery.</td>
+          <td>Almost all business microservices (paired with idempotent consumers).</td>
+        </tr>
+        <tr>
+          <td><strong>Exactly-Once (EOS)</strong></td>
+          <td>Each record impacts state logically once—no loss, no duplicate effect.</td>
+          <td>Inside Kafka: Idempotent + Transactional Producer + <code>read_committed</code> Consumer. Across external DBs: At-least-once + Consumer Idempotency / Outbox.</td>
+          <td>Kafka Streams aggregations, financial ledgers, order/payment state machines.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="diagram-box">
+    <div class="diagram-title">Diagram 7: At-Least-Once + Idempotent Consumer vs. Kafka EOS Transactions</div>
+    <div class="mermaid">
+flowchart TB
+  subgraph PatternA["Pattern A: Kafka-to-External-DB (At-Least-Once + Idempotent Consumer)"]
+    K1["Kafka Topic"] --> C1["Payment Consumer"]
+    C1 -->|"1. BEGIN SQL TX: INSERT idempotency_key + UPDATE ledger"| DB["Postgres DB"]
+    DB -->|"Unique key conflict? Skip! Else commit SQL TX"| C1
+    C1 -->|"2. Commit Kafka Offset"| K1
+  end
+
+  subgraph PatternB["Pattern B: Kafka-to-Kafka EOS (Transactions)"]
+    K2["Input Topic"] --> KS["Stream Processor (Transactional Producer)"]
+    KS -->|"Atomic TX: Write Output Topic + Commit Input Offset"| TC["Transaction Coordinator (__transaction_state)"]
+    TC -->|"Write COMMIT marker"| K3["Output Topic (isolation.level=read_committed)"]
+  end
+    </div>
+    <p class="diagram-caption">
+      Pattern A uses your database's ACID uniqueness guarantee to absorb Kafka's inevitable at-least-once duplicates. Pattern B uses Kafka's Transaction Coordinator to atomically commit output records and input offsets across Kafka topics.
+    </p>
+  </div>
+
+  <div class="deep-detail">
+    <h3 id="ch7-tx">How Kafka Transactions Work Internally</h3>
+    <ul>
+      <li><strong>Transactional Producer (<code>transactional.id</code>):</strong> A stable ID configured per producer instance/partition. On startup, the producer contacts the <strong>Transaction Coordinator</strong> broker, which bumps the producer's <strong>epoch</strong>—immediately fencing off any stale "zombie" instance of the same producer still lingering after a GC pause or network split.</li>
+      <li><strong>Atomic Multi-Partition Writes &amp; Offset Commits:</strong> A stream processor can consume from Topic A, write transformed records to Topic B and Topic C, and send its consumed offsets to <code>__consumer_offsets</code> inside a single transaction (<code>sendOffsetsToTransaction</code>, requiring <code>enable.auto.commit=false</code> on the consumer). Either all commit together, or all abort together.</li>
+      <li><strong>Transaction Timeouts &amp; Fatal Errors:</strong> Transactions must finish within <code>transaction.timeout.ms</code> (default 60s, capped by broker <code>transaction.max.timeout.ms</code>, default 15 min) or the coordinator proactively aborts them. Catching <code>ProducerFencedException</code> or <code>OutOfOrderSequenceException</code> on a transactional producer is <strong>fatal</strong>—the instance must be closed and recreated.</li>
+      <li><strong><code>read_uncommitted</code> vs. <code>read_committed</code>:</strong>
+        <ul>
+          <li><code>read_uncommitted</code> (default): Consumers see every message up to the High Watermark immediately—even uncommitted or later-aborted transactional records.</li>
+          <li><code>read_committed</code>: Consumers only receive committed records (plus non-transactional records). To preserve ordering, the broker holds back reads at the <strong>Last Stable Offset (LSO)</strong>—the offset of the oldest open transaction—until that transaction commits or aborts, filtering out aborted batches via transaction control markers. A stalled open transaction blocks all <code>read_committed</code> consumers on that partition until it aborts or commits!</li>
+        </ul>
+      </li>
+    </ul>
+
+    <h3 id="ch7-external">Why Exactly-Once Is Hard Across External Systems (Payment &amp; Order Examples)</h3>
+    <p>
+      Consider a <strong>Payment Consumer</strong> reading <code>OrderPlaced</code>, calling Stripe to charge $100, inserting a row into Postgres, and committing the Kafka offset.
+      No distributed transaction spans Kafka + Postgres + Stripe API!
+    </p>
+    <ul>
+      <li>If the pod crashes <em>after</em> charging Stripe and updating Postgres, but <em>before</em> committing the Kafka offset, Kafka restarts the consumer at the old offset and delivers <code>OrderPlaced</code> again.</li>
+      <li><strong>How Senior Engineers Solve This:</strong>
+        <ol>
+          <li><strong>Idempotency Keys at External APIs:</strong> Pass <code>order_id</code> (or <code>event_id</code>) as Stripe's <code>Idempotency-Key</code> so a repeated charge call returns the cached result without double-charging.</li>
+          <li><strong>Idempotent Consumer in DB:</strong> Store processed <code>event_id</code>s in a <code>processed_events</code> table inside the <em>exact same ACID database transaction</em> as the business state update. A duplicate Kafka delivery hits a primary-key constraint and safely no-ops before committing the Kafka offset.</li>
+        </ol>
+      </li>
+    </ul>
+  </div>
+
+  <div class="callout insight">
+    <div class="callout-title">Interview Gold: Why "At-Least-Once + Idempotency" Wins Over Distributed 2PC</div>
+    <p>
+      If an interviewer asks how to get exactly-once order processing between Kafka and MySQL, never suggest XA / Two-Phase Commit across Kafka and MySQL—it kills throughput and creates coordinator blocking bugs. Instead, explain: <strong>"We combine at-least-once Kafka delivery with idempotent consumer writes inside the target database's local ACID transaction—and use the Transactional Outbox pattern on the producer side."</strong>
+    </p>
+  </div>
+
+  <div class="docs-links">
+    <strong>Official Documentation:</strong>
+    <a href="https://kafka.apache.org/documentation/#semantics" target="_blank" rel="noopener">Message Delivery Semantics</a>
+    <a href="https://www.confluent.io/blog/exactly-once-semantics-are-possible-heres-how-apache-kafka-does-it/" target="_blank" rel="noopener">Confluent EOS Deep Dive</a>
+  </div>
+        </article>
+
+        <div class="chapter-pager" id="chapterPager"></div>
+      </div>
+    </main>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+  <script src="../../assets/js/catalog.js"></script>
+  <script src="../../assets/js/search-data.js"></script>
+  <script src="../../assets/js/app.js"></script>
+</body>
+</html>

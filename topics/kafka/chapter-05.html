@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" data-root="../..">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Consumers and Consumer Groups — Apache Kafka | Engineering Interview Academy</title>
+  <meta name="description" content="Pull model, group scaling rules, Eager vs Cooperative Sticky vs KIP-848, Share Groups, and lag." />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Interview Academy" />
+  <link rel="manifest" href="../../manifest.json" />
+  <link rel="apple-touch-icon" href="../../assets/icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="../../assets/icons/favicon-32.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>(function(){try{var s=JSON.parse(localStorage.getItem('eia_state_v1')||'{}');if(s.theme==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
+  <link rel="stylesheet" href="../../assets/css/app.css" />
+</head>
+<body data-page="chapter" data-topic="kafka" data-chapter="ch5">
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+  <div class="app-shell">
+    <nav class="sidebar" id="chapterSidebar" aria-label="Kafka chapters"></nav>
+
+    <main class="main-wrap">
+      <div class="page-container">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="../../index.html">Home</a>
+          <span>/</span>
+          <a href="../index.html">Topics</a>
+          <span>/</span>
+          <a href="index.html">Apache Kafka</a>
+          <span>/</span>
+          <span>Chapter 05</span>
+        </nav>
+
+        <article class="chapter-article" id="ch5">
+          <header class="chapter-header">
+            <div class="chapter-meta-row">
+              <span class="chapter-kicker">B. Producers, Consumers & Reliability &bull; Chapter 05</span>
+              <span class="reading-time-pill">~5 min read</span>
+            </div>
+            <h1>Consumers and Consumer Groups</h1>
+            <p class="chapter-lead">Pull model, group scaling rules, Eager vs Cooperative Sticky vs KIP-848, Share Groups, and lag.</p>
+            <div class="chapter-toolbar">
+              <button type="button" class="btn-complete" data-ch="ch5">Mark Completed</button><button type="button" class="btn-bookmark" data-bm-key="kafka/ch5" data-bm-title="Consumers and Consumer Groups" data-bm-meta="Apache Kafka" data-bm-url="topics/kafka/chapter-05.html">&#9734; Bookmark</button><button type="button" class="btn-header" id="revisionBtn" title="Hide deep dives and show key takeaways">Key Takeaways Only</button>
+            </div>
+          </header>
+          <div class="revision-banner">
+            <span>Quick Revision Mode — Showing key takeaways, summaries, and tables.</span>
+            <button type="button" class="btn-header" id="exitRevisionBtn">Show Full Chapter</button>
+          </div>
+
+          <div class="inline-toc" id="inlineToc"></div>
+
+          <div class="deep-detail">
+    <h3 id="ch5-pull">Pull-Based Consumption &amp; How Consumers Read</h3>
+    <p>
+      Unlike RabbitMQ (where brokers push messages to subscribers), Kafka consumers <strong>pull</strong> messages using a continuous <code>poll()</code> loop.
+    </p>
+    <ul>
+      <li><strong>Why Pull Beats Push at Scale:</strong> A push broker can easily flood a slow consumer (causing OOMs or forced backpressure state on brokers). With pull, each consumer pulls only as fast as it can process, naturally creating backpressure. Pull also lets consumers batch-fetch thousands of messages efficiently using long-polling (<code>fetch.min.bytes</code> and <code>fetch.max.wait.ms</code>) so brokers don't spin on empty responses.</li>
+      <li><strong>Consumer Offsets:</strong> Consumers periodically commit the <em>next offset to read</em> to Kafka's internal compacted topic <code>__consumer_offsets</code> (managed by a designated Group Coordinator broker).</li>
+      <li><strong>Automatic vs. Manual Offset Commits:</strong>
+        <ul>
+          <li><code>enable.auto.commit=true</code> commits the latest polled offsets on a background timer (default 5s). <strong>Trap:</strong> If the consumer polls 500 records, crashes at record #200 after an auto-commit fired, records #201–500 are silently skipped (at-most-once). If it crashes before auto-commit fires, #1–200 are reprocessed (duplicates).</li>
+          <li><strong>Manual Commits (<code>commitSync</code> / <code>commitAsync</code>):</strong> The application commits only <em>after</em> processing and persisting results to its database—giving predictable at-least-once semantics.</li>
+        </ul>
+      </li>
+    </ul>
+
+    <h3 id="ch5-groups">Consumer Groups, Partition Assignment &amp; Scaling Rules</h3>
+    <p>
+      A <strong>Consumer Group</strong> combines two messaging models in one mechanism:
+    </p>
+    <ul>
+      <li><strong>Queue / Load Balancing (within one group):</strong> Each partition is owned by <em>exactly one</em> consumer in the group. Add consumers to scale processing—up to the number of partitions.</li>
+      <li><strong>Pub/Sub Broadcast (across groups):</strong> Two different groups (e.g., <code>billing-service</code> and <code>analytics-service</code>) maintain completely separate offsets and both receive every message.</li>
+      <li><strong>What happens when consumers outnumber partitions?</strong> If a topic has 3 partitions and your group has 4 consumers, 3 consumers get 1 partition each and <strong>the 4th consumer sits completely idle</strong> (acting only as a hot standby). Kafka never splits a single partition across two consumers in the same group because doing so would destroy per-partition ordering and offset tracking.</li>
+    </ul>
+  </div>
+
+  <div class="diagram-box">
+    <div class="diagram-title">Diagram 3: Distributing 3 Partitions Across Multiple Consumers — Click image to zoom</div>
+    <div class="diagram-img-wrap">
+      <img class="diagram-img" src="images/kafka-consumer-group-partitions.jpg" alt="Distributing 3 Kafka Partitions across 1, 2, 3, and 4 Consumers showing the 4th consumer sitting idle as a standby" loading="lazy" />
+    </div>
+    <p class="diagram-caption">
+      Partition count is the hard ceiling on consumer concurrency within a consumer group. Adding a 4th consumer to a 3-partition topic leaves the 4th consumer idle.
+    </p>
+  </div>
+
+  <div class="concept-card">
+    <h3 id="ch5-rebalance">Group Coordinator &amp; Consumer Rebalancing</h3>
+    <p>
+      <strong>Rebalancing</strong> is the process of reassigning partitions among consumers whenever group membership changes (a consumer joins, leaves, crashes, or topic partitions increase).
+    </p>
+    <ul>
+      <li><strong>Group Coordinator:</strong> One Kafka broker (selected by hashing <code>group.id</code> onto <code>__consumer_offsets</code>) manages heartbeats, membership, and offset commits for that group.</li>
+      <li><strong>Crash Detection (Two Timers!):</strong>
+        <ol>
+          <li><code>session.timeout.ms</code> (background heartbeat thread): detects dead processes/network splits (e.g., 10s–45s).</li>
+          <li><code>max.poll.interval.ms</code> (main processing loop): detects "livelock" consumers whose heartbeat thread is alive, but whose processing thread is hung on a slow DB call (default 5 mins). Exceeding either timer evicts the consumer and triggers a rebalance!</li>
+        </ol>
+      </li>
+    </ul>
+  </div>
+
+  <div class="diagram-box">
+    <div class="diagram-title">Diagram 4: Classic Eager vs. Cooperative Incremental Rebalance</div>
+    <div class="mermaid">
+sequenceDiagram
+  autonumber
+  participant C1 as Consumer 1 (owns P0, P1)
+  participant C2 as Consumer 2 (new joiner)
+  participant GC as Group Coordinator Broker
+
+  Note over C1,GC: Classic Eager Rebalance (Stop-the-World)
+  C2->>GC: JoinGroup Request
+  GC-->>C1: Revoke ALL partitions (P0, P1 paused!)
+  C1->>GC: SyncGroup / Rejoin
+  GC-->>C1: Assigned P0
+  GC-->>C2: Assigned P1
+
+  Note over C1,GC: Cooperative Sticky / KIP-848 Incremental Rebalance
+  C2->>GC: Join / Heartbeat (new member)
+  Note over C1: C1 keeps processing P0 uninterrupted!
+  GC-->>C1: Revoke ONLY P1
+  GC-->>C2: Assign P1 once C1 releases it
+    </div>
+    <p class="diagram-caption">
+      Eager rebalancing halts the entire consumer group ("stop-the-world") on every deployment or scale event. Cooperative Sticky and KIP-848 only move the partitions that actually need to change owners.
+    </p>
+  </div>
+
+  <div class="deep-detail">
+    <h3 id="ch5-strategies">Rebalance Strategies at a Conceptual Level</h3>
+    <ul>
+      <li><strong>Range / RoundRobin (Eager):</strong> Stop-the-world. Every consumer revokes all partitions before reassignment. Causes brief processing spikes and lag across the entire group during rolling Kubernetes deployments.</li>
+      <li><strong>Cooperative Sticky (<code>CooperativeStickyAssignor</code>):</strong> Two-phase incremental rebalance. Consumers keep processing unaffected partitions while only moving partitions are revoked and handed over, keeping existing stickiness to warm local caches.</li>
+      <li><strong>KIP-848 Next-Gen Consumer Protocol (GA in Kafka 4.0):</strong> Shifts assignment computation from the client-side Group Leader directly onto the <strong>Group Coordinator broker</strong>. Enabled on clients via <code>group.protocol=consumer</code> (while <code>classic</code> remains available for rolling upgrades), it eliminates global synchronization barriers altogether—each consumer reconciles incremental partition deltas asynchronously via heartbeats, slashing rebalance duration in large groups from seconds/minutes to milliseconds.</li>
+      <li><strong>Static Group Membership (<code>group.instance.id</code>):</strong> Gives a consumer a persistent identity so brief pod restarts (within <code>session.timeout.ms</code>) don't trigger unnecessary rebalances.</li>
+      <li><strong>Kafka 4.0 Evolution — Share Groups (KIP-932, Early Access):</strong> For traditional point-to-point work-queue workloads where multiple workers must process records from the <em>same</em> partition concurrently with per-record acknowledgements (<code>ACCEPT</code>, <code>RELEASE</code>, <code>REJECT</code>), Kafka 4.0 introduced Share Groups in early access—breaking the classic 1:1 partition-to-consumer ceiling at the cost of per-partition ordering.</li>
+    </ul>
+
+    <h3 id="ch5-lag">Consumer Lag &amp; Scaling Beyond Partition Count</h3>
+    <p>
+      <strong>Consumer Lag</strong> = <code>Log End Offset (latest produced) - Committed Offset (last processed)</code>. Persistent growing lag means consumers are slower than producers.
+    </p>
+    <p>
+      <strong>How to scale consumers:</strong> First, scale instances up to <code>num_partitions</code>. If you are already at 1 consumer per partition and still lagging (e.g., due to slow external HTTP calls), you can either: (a) optimize batching/bulk DB writes per poll, (b) decouple I/O with an in-memory worker pool per partition (carefully committing offsets only once contiguous ranges finish—or using Confluent Parallel Consumer patterns), or (c) increase partition count if key-ordering disruption during migration is handled.
+    </p>
+  </div>
+
+  <div class="callout insight">
+    <div class="callout-title">Senior Interview Insight: Rolling Deployments &amp; Rebalance Storms</div>
+    <p>
+      In interviews, mention that restarting 50 pods sequentially without <strong>Cooperative Rebalancing</strong> (or KIP-848) or <strong>Static Membership</strong> causes 50 stop-the-world rebalances ("rebalance storm"), halting throughput for minutes. Mentioning <code>max.poll.interval.ms</code> vs <code>session.timeout.ms</code> is another instant signal of real production Kafka experience.
+    </p>
+  </div>
+
+  <div class="callout takeaway">
+    <div class="callout-title">Key Takeaway</div>
+    <p>Pull consumption lets consumers control pace; manual commits after DB persistence give predictable at-least-once semantics; and <strong>Cooperative Rebalancing / KIP-848 + Static Membership</strong> eliminate stop-the-world rebalance storms during deployments.</p>
+  </div>
+
+  <div class="docs-links">
+    <strong>Official Documentation:</strong>
+    <a href="https://kafka.apache.org/documentation/#theconsumer" target="_blank" rel="noopener">Consumer Design</a>
+    <a href="https://kafka.apache.org/documentation/#consumerclientprotocols" target="_blank" rel="noopener">Consumer Rebalance Protocols (Classic &amp; KIP-848)</a>
+  </div>
+        </article>
+
+        <div class="chapter-pager" id="chapterPager"></div>
+      </div>
+    </main>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+  <script src="../../assets/js/catalog.js"></script>
+  <script src="../../assets/js/search-data.js"></script>
+  <script src="../../assets/js/app.js"></script>
+</body>
+</html>

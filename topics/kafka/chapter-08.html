@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" data-root="../..">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Retries and Dead Letter Queues — Apache Kafka | Engineering Interview Academy</title>
+  <meta name="description" content="Transient vs poison-pill errors, non-blocking retry topics, DLQs, and ordering trade-offs." />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Interview Academy" />
+  <link rel="manifest" href="../../manifest.json" />
+  <link rel="apple-touch-icon" href="../../assets/icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="../../assets/icons/favicon-32.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>(function(){try{var s=JSON.parse(localStorage.getItem('eia_state_v1')||'{}');if(s.theme==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
+  <link rel="stylesheet" href="../../assets/css/app.css" />
+</head>
+<body data-page="chapter" data-topic="kafka" data-chapter="ch8">
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+  <div class="app-shell">
+    <nav class="sidebar" id="chapterSidebar" aria-label="Kafka chapters"></nav>
+
+    <main class="main-wrap">
+      <div class="page-container">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="../../index.html">Home</a>
+          <span>/</span>
+          <a href="../index.html">Topics</a>
+          <span>/</span>
+          <a href="index.html">Apache Kafka</a>
+          <span>/</span>
+          <span>Chapter 08</span>
+        </nav>
+
+        <article class="chapter-article" id="ch8">
+          <header class="chapter-header">
+            <div class="chapter-meta-row">
+              <span class="chapter-kicker">B. Producers, Consumers & Reliability &bull; Chapter 08</span>
+              <span class="reading-time-pill">~3 min read</span>
+            </div>
+            <h1>Retries and Dead Letter Queues</h1>
+            <p class="chapter-lead">Transient vs poison-pill errors, non-blocking retry topics, DLQs, and ordering trade-offs.</p>
+            <div class="chapter-toolbar">
+              <button type="button" class="btn-complete" data-ch="ch8">Mark Completed</button><button type="button" class="btn-bookmark" data-bm-key="kafka/ch8" data-bm-title="Retries and Dead Letter Queues" data-bm-meta="Apache Kafka" data-bm-url="topics/kafka/chapter-08.html">&#9734; Bookmark</button><button type="button" class="btn-header" id="revisionBtn" title="Hide deep dives and show key takeaways">Key Takeaways Only</button>
+            </div>
+          </header>
+          <div class="revision-banner">
+            <span>Quick Revision Mode — Showing key takeaways, summaries, and tables.</span>
+            <button type="button" class="btn-header" id="exitRevisionBtn">Show Full Chapter</button>
+          </div>
+
+          <div class="inline-toc" id="inlineToc"></div>
+
+          <div class="deep-detail">
+    <h3 id="ch8-types">Transient vs. Permanent Failures (and Poison Pills)</h3>
+    <p>When a consumer fails to process a record, blindly retrying forever is a classic production outage trigger. Always classify failures first:</p>
+    <ul>
+      <li><strong>Transient Failures:</strong> Downstream database deadlock, HTTP 503 from Payment Gateway, temporary network timeout. <em>Action:</em> Retry with exponential backoff + jitter.</li>
+      <li><strong>Permanent Failures (Poison Messages):</strong> Corrupted JSON, missing required field, deserialization exception, invalid foreign key, business rule invariant violation (HTTP 400). Retrying 1,000 times will fail 1,000 times. <em>Action:</em> Route immediately to a <strong>Dead Letter Queue (DLQ)</strong> topic and advance the offset so healthy messages aren't blocked!</li>
+    </ul>
+
+    <h3 id="ch8-patterns">Retry Patterns &amp; The Ordering vs. Throughput Dilemma</h3>
+    <ul>
+      <li><strong>Pattern 1 — Blocking In-Memory Retry:</strong> Consumer catches a transient error, sleeps briefly (e.g., 100 ms &rarr; 500 ms &rarr; 2s), and retries before polling again.
+        <ul>
+          <li><em>Pros:</em> Preserves strict partition ordering.</li>
+          <li><em>Cons:</em> Blocks every other key sharing that partition (Head-of-Line blocking). If total sleep exceeds <code>max.poll.interval.ms</code> (default 5 min), Kafka thinks the consumer is dead, evicts it, triggers a rebalance, and passes the exact same failing message to another pod—causing an <strong>infinite rebalance / crash loop</strong>!</li>
+        </ul>
+      </li>
+      <li><strong>Pattern 2 — Non-Blocking Retry Topics + DLQ:</strong> After 1–2 quick in-memory attempts, publish the failed record to tiered delay topics (<code>orders.retry.30s</code> &rarr; <code>orders.retry.5m</code> &rarr; <code>orders.dlq</code>) and commit the main topic offset immediately.
+        <ul>
+          <li><em>Pros:</em> Main consumer throughput stays fast; zero rebalance storms; supports long exponential backoff.</li>
+          <li><em>Cons:</em> <strong>Breaks strict ordering for the failed entity key!</strong> While <code>OrderCreated</code> sits in <code>orders.retry.5m</code>, a subsequent <code>OrderCancelled</code> for the same order on the main topic could be processed first. (Mitigation: version/timestamp checks in consumer state or per-key pause/state gating.)</li>
+        </ul>
+      </li>
+    </ul>
+  </div>
+
+  <div class="diagram-box">
+    <div class="diagram-title">Diagram 8: Non-Blocking Tiered Retry &amp; Dead Letter Queue (DLQ) Workflow — Click image to zoom</div>
+    <div class="diagram-img-wrap">
+      <img class="diagram-img" src="images/kafka-retry-dlq-workflow.jpg" alt="Kafka Non-Blocking Retries and Dead Letter Queue Workflow showing tiered delay topics and DLQ isolation" loading="lazy" />
+    </div>
+    <p class="diagram-caption">
+      Permanent errors skip retries straight to the DLQ. Transient errors cascade through fixed-delay retry topics (exponential backoff) without blocking the main consumer group. DLQ messages store original metadata in headers for safe inspection and replay.
+    </p>
+  </div>
+
+  <div class="callout takeaway">
+    <div class="callout-title">Example: Recovering from a Downstream Payment Outage</div>
+    <p>
+      Suppose the Notification Service calls SendGrid, which suffers a 10-minute outage.
+      1) Short retries fail, so events shift to <code>notifications.retry.1m</code> and <code>notifications.retry.5m</code>—protecting the main topic from head-of-line blocking (or, if <em>every</em> event is failing, the consumer uses Kafka's <code>pause()</code> API with a circuit breaker while keeping <code>poll()</code> heartbeats alive!).
+      2) Events that still fail after max attempts land in <code>notifications.dlq</code> with headers (<code>original-topic</code>, <code>exception-message</code>, <code>retry-count</code>).
+      3) Duplicate processing during retries is prevented by recording <code>notification_id</code> in a deduplication store before calling SendGrid.
+      4) Once SendGrid recovers, an automated replay consumer or ops runbook republishes DLQ events back to the retry/main topic.
+    </p>
+  </div>
+
+  <div class="docs-links">
+    <strong>Official Documentation:</strong>
+    <a href="https://www.confluent.io/blog/error-handling-patterns-in-kafka/" target="_blank" rel="noopener">Confluent Error Handling Patterns</a>
+    <a href="https://kafka.apache.org/documentation/#consumerconfigs_max.poll.interval.ms" target="_blank" rel="noopener">max.poll.interval.ms &amp; Liveness</a>
+  </div>
+        </article>
+
+        <div class="chapter-pager" id="chapterPager"></div>
+      </div>
+    </main>
+  </div>
+
+  <script src="../../assets/js/catalog.js"></script>
+  <script src="../../assets/js/search-data.js"></script>
+  <script src="../../assets/js/app.js"></script>
+</body>
+</html>
